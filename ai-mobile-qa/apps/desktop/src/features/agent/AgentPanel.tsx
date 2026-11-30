@@ -84,6 +84,20 @@ const button = (color: string, disabled: boolean): React.CSSProperties => ({
     fontSize: 12, fontWeight: 600, cursor: disabled ? "default" : "pointer",
 });
 
+type Mode = "explore" | "scenario";
+
+const MODES: { id: Mode; label: string; badge?: string }[] = [
+    { id: "explore", label: "Free exploration" },
+    { id: "scenario", label: "Scenario-based", badge: "V2" },
+];
+
+/** What scenario-based testing will do. Shown only as a preview until V2. */
+const SCENARIO_PLAN = [
+    "Write a scenario as goals, e.g. \"Sign in\", then \"Book a ride to the airport\", then \"Pay with the wallet\".",
+    "The agent works through the goals in order and marks each one done, with screenshots as evidence.",
+    "Success criteria per goal, and a report that shows which goals passed, failed or were blocked.",
+];
+
 const END_LABEL: Record<string, string> = {
     finished: "Agent finished",
     budget: "Action budget used",
@@ -93,6 +107,7 @@ const END_LABEL: Record<string, string> = {
 };
 
 export default function AgentPanel() {
+    const [mode, setMode] = useState<Mode>("explore");
     const [form, setForm] = useState<Form>(loadForm);
     const [password, setPassword] = useState("");
     const [running, setRunning] = useState(false);
@@ -155,11 +170,66 @@ export default function AgentPanel() {
                 <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>AI Agent test</h2>
                 <span style={{ fontSize: 11, color: DIM }}>one agent · sees every screenshot · remembers the whole run</span>
             </div>
-            <p style={{ margin: "0 0 16px", fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
-                Needs an active device and Appium session (Automation tab). The agent taps, types and scrolls
-                through the app, reports issues as it finds them, and writes a report with numbered screenshots.
+            <p style={{ margin: "0 0 14px", fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
+                Needs a connected device; Tezzy opens the Appium session itself if there is none. The agent taps,
+                types and scrolls through the app, reports issues as it finds them, and writes a report with
+                numbered screenshots.
             </p>
 
+            <div role="tablist" aria-label="Test mode" style={{
+                display: "inline-flex", gap: 4, padding: 3, marginBottom: 16,
+                background: "#0B0F15", border: `1px solid ${BORDER}`, borderRadius: 8,
+            }}>
+                {MODES.map((m) => {
+                    const active = mode === m.id;
+                    return (
+                        <button key={m.id} role="tab" aria-selected={active} disabled={running}
+                            onClick={() => setMode(m.id)}
+                            style={{
+                                display: "inline-flex", alignItems: "center", gap: 6,
+                                padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600,
+                                border: "none", cursor: running ? "default" : "pointer",
+                                background: active ? `${ACCENT}26` : "transparent",
+                                color: active ? TEXT : MUTED,
+                            }}>
+                            {m.label}
+                            {m.badge && (
+                                <span style={{
+                                    fontSize: 9, fontWeight: 700, letterSpacing: "0.5px", padding: "1px 5px",
+                                    borderRadius: 4, background: `${WARN}22`, color: WARN, border: `1px solid ${WARN}55`,
+                                }}>{m.badge}</span>
+                            )}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {mode === "scenario" && (
+                <div style={{
+                    padding: "18px 20px", borderRadius: 10, background: "#0B0F15",
+                    border: `1px dashed ${WARN}66`,
+                }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                        <span style={{ fontSize: 14, fontWeight: 700 }}>Scenario-based testing</span>
+                        <span style={{
+                            fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 4,
+                            background: `${WARN}22`, color: WARN,
+                        }}>Coming in V2</span>
+                    </div>
+                    <p style={{ margin: "0 0 10px", fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
+                        Tell the agent exactly what to test, step by step, instead of letting it explore.
+                        It is planned for Tezzy V2:
+                    </p>
+                    <ul style={{ margin: "0 0 14px", paddingLeft: 18, fontSize: 12, color: TEXT, lineHeight: 1.7 }}>
+                        {SCENARIO_PLAN.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                    <button style={button(ACCENT, false)} onClick={() => setMode("explore")}>
+                        Use free exploration for now
+                    </button>
+                </div>
+            )}
+
+            {mode === "explore" && (<>
             <fieldset disabled={running} style={{ border: "none", padding: 0, margin: 0, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                     <span style={label}>App name</span>
@@ -202,6 +272,7 @@ export default function AgentPanel() {
                     {!running && <button style={button(ACCENT, false)} onClick={start}>Start agent</button>}
                 </div>
             </fieldset>
+            </>)}
             {running && (
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
                     <button style={button(ERR, stopping)} disabled={stopping} onClick={stop}>

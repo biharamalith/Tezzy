@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { ResizeHandle, usePersistentWidth } from "./resizable";
 
 import LivePreviewPanel from "../features/preview/LivePreviewPanel";
 import TerminalLogPanel from "../features/logs/TerminalLogPanel";
@@ -150,6 +152,13 @@ export default function Layout() {
     const [centerTab,        setCenterTab]        = useState<CenterTab>("preview");
     const [prefillTap,       setPrefillTap]       = useState<{ x: number; y: number } | null>(null);
     const [narrow,           setNarrow]           = useState(window.innerWidth < 780);
+    // Column widths the user drags; the centre takes the rest.
+    const [leftWidth,  setLeftWidth,  resetLeftWidth]  = usePersistentWidth("tezzy.layout.left",  220, 160, 420);
+    const [rightWidth, setRightWidth, resetRightWidth] = usePersistentWidth("tezzy.layout.right", 300, 220, 900);
+    const dragStartWidth = useRef(0);
+    /** Keeps at least this much room for the centre while a side panel grows. */
+    const MIN_CENTER = 420;
+    const roomFor = (otherSide: number) => window.innerWidth - otherSide - MIN_CENTER;
 
     // ── Shared inspector state (both panels stay in sync) ──────────────────
     const [inspectorElements, setInspectorElements] = useState<UiElement[]>([]);
@@ -363,7 +372,7 @@ export default function Layout() {
                 {/* SIDEBAR */}
                 {!narrow && (
                     <aside style={{
-                        width: 220, flexShrink: 0,
+                        width: leftWidth, flexShrink: 0,
                         background: SURFACE, borderRight: `1px solid ${BORDER}`,
                         display: "flex", flexDirection: "column",
                         overflow: "hidden",
@@ -480,6 +489,14 @@ export default function Layout() {
                         <div style={{ flex: 1 }} />
                     </aside>
                 )}
+                {!narrow && (
+                    <ResizeHandle
+                        label="Resize sidebar"
+                        onDragStart={() => { dragStartWidth.current = leftWidth; }}
+                        onDrag={(dx) => setLeftWidth(Math.min(dragStartWidth.current + dx, roomFor(rightWidth)))}
+                        onReset={resetLeftWidth}
+                    />
+                )}
 
                 {/* CENTER CONTENT */}
                 <main style={{
@@ -573,9 +590,16 @@ export default function Layout() {
                     </div>
                 </main>
 
+                <ResizeHandle
+                    label="Resize right panel"
+                    onDragStart={() => { dragStartWidth.current = rightWidth; }}
+                    onDrag={(dx) => setRightWidth(Math.min(dragStartWidth.current - dx, roomFor(narrow ? 0 : leftWidth)))}
+                    onReset={resetRightWidth}
+                />
+
                 {/* RIGHT PANEL */}
                 <aside style={{
-                    width: narrow ? 260 : 300, flexShrink: 0,
+                    width: narrow ? Math.min(rightWidth, 260) : rightWidth, flexShrink: 0,
                     background: SURFACE, borderLeft: `1px solid ${BORDER}`,
                     display: "flex", flexDirection: "column",
                     overflow: "hidden",
