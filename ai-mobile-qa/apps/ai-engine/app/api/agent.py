@@ -68,6 +68,11 @@ async def agent_start(payload: AgentStartInput) -> AgentStartOutput:
 	except Exception:
 		logger.exception("agent start failed")
 		raise HTTPException(status_code=500, detail="agent_start_failed: check the AI engine log and API key")
+	# Run ids are start times to the second: two runs started in the same second get -2, -3...
+	base, n = session.run_id, 1
+	while session.run_id in _sessions:
+		n += 1
+		session.run_id = f"{base}-{n}"
 	_sessions[session.run_id] = (session, time.monotonic())
 	logger.info("agent %s started (model %s, %d actions)", session.run_id, session.model, payload.max_actions)
 	return AgentStartOutput(run_id=session.run_id, model=session.model)

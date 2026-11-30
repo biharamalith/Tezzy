@@ -124,7 +124,7 @@ fn truncate(s: &str, max: usize) -> String {
 
 /// Engine run ids become folder names: accept only what the engine produces.
 fn is_safe_run_id(id: &str) -> bool {
-	!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+	!id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 fn emit_turn(app: &AppHandle, ev: AgentTurnEvent) {

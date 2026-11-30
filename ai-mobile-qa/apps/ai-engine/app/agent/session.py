@@ -12,7 +12,7 @@ import asyncio
 import json
 import logging
 import os
-import uuid
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from app.agent import observation as obs
@@ -39,7 +39,8 @@ SEVERITY_ORDER = {"blocker": 0, "major": 1, "minor": 2, "cosmetic": 3}
 
 class AgentSession:
 	def __init__(self, cfg: AgentStartInput, complete: Completion, model: str) -> None:
-		self.run_id = f"agent-{uuid.uuid4().hex[:12]}"
+		# Also the run's folder name: when it started, in local time, so runs sort by date.
+		self.run_id = f"agent-{datetime.now():%Y-%m-%d_%H-%M-%S}"
 		self.cfg = cfg
 		self.model = model
 		self._complete = complete
