@@ -4,6 +4,7 @@ import { ResizeHandle, usePersistentWidth } from "./resizable";
 
 import LivePreviewPanel from "../features/preview/LivePreviewPanel";
 import TerminalLogPanel from "../features/logs/TerminalLogPanel";
+import MirrorPanel from "../features/preview/MirrorPanel";
 import SessionPanel from "../features/sessions/SessionPanel";
 import ScreenshotPanel from "../features/reports/ScreenshotPanel";
 import InspectorPanel from "../features/explorer/InspectorPanel";
@@ -36,14 +37,14 @@ const DIM       = "#6E7681";
 const GHOST     = "#4a5568";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-type CenterTab = "preview" | "automation" | "agent" | "inspector";
-type RightTab  = "log" | "inspector";
+type CenterTab = "preview" | "automation" | "agent" | "inspector" | "log";
 
 const NAV: { id: CenterTab; label: string; dot: string }[] = [
     { id: "preview",    label: "Live Preview", dot: ACCENT   },
     { id: "automation", label: "Automation",   dot: SUCCESS  },
     { id: "agent",      label: "AI Agent",     dot: ACCENT   },
     { id: "inspector",  label: "Inspector",    dot: "#58A6FF" },
+    { id: "log",        label: "System Log",   dot: WARN     },
 ];
 
 type StoredInspectorScreen = {
@@ -135,10 +136,21 @@ function SparkIcon({ color = ACCENT }: { color?: string }) {
     );
 }
 
+// Terminal SVG (system log)
+function TerminalIcon({ color = ACCENT }: { color?: string }) {
+    return (
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" />
+        </svg>
+    );
+}
+
 function navIcon(id: CenterTab, color: string) {
     if (id === "preview")    return <PhoneIcon color={color} />;
     if (id === "automation") return <PlayIcon color={color} />;
     if (id === "agent")      return <SparkIcon color={color} />;
+    if (id === "log")        return <TerminalIcon color={color} />;
     return <GridIcon color={color} />;
 }
 
@@ -148,13 +160,15 @@ export default function Layout() {
     const [activeSerial,     setActiveSerial]     = useState<string | null>(null);
     const [adbStatus,        setAdbStatus]        = useState<string>("Checking...");
     const [adbOk,            setAdbOk]            = useState(false);
-    const [rightTab,         setRightTab]         = useState<RightTab>("log");
     const [centerTab,        setCenterTab]        = useState<CenterTab>("preview");
     const [prefillTap,       setPrefillTap]       = useState<{ x: number; y: number } | null>(null);
     const [narrow,           setNarrow]           = useState(window.innerWidth < 780);
     // Column widths the user drags; the centre takes the rest.
     const [leftWidth,  setLeftWidth,  resetLeftWidth]  = usePersistentWidth("tezzy.layout.left",  220, 160, 420);
     const [rightWidth, setRightWidth, resetRightWidth] = usePersistentWidth("tezzy.layout.right", 300, 220, 900);
+    // The mirror panel is never wider than the phone screen at the panel's full height.
+    const [mirrorFitWidth, setMirrorFitWidth] = useState<number | null>(null);
+    const rightShown = Math.max(220, Math.min(rightWidth, mirrorFitWidth ?? Infinity));
     const dragStartWidth = useRef(0);
     /** Keeps at least this much room for the centre while a side panel grows. */
     const MIN_CENTER = 420;
@@ -282,8 +296,6 @@ export default function Layout() {
 
     const handleTabClick = (tab: CenterTab) => {
         setCenterTab(tab);
-        // Do NOT force rightTab to "inspector" — let the user control the right panel independently.
-        // Previously this caused two independent InspectorPanel instances with separate state.
     };
 
     // ── Render ─────────────────────────────────────────────────────────────────
@@ -493,7 +505,7 @@ export default function Layout() {
                     <ResizeHandle
                         label="Resize sidebar"
                         onDragStart={() => { dragStartWidth.current = leftWidth; }}
-                        onDrag={(dx) => setLeftWidth(Math.min(dragStartWidth.current + dx, roomFor(rightWidth)))}
+                        onDrag={(dx) => setLeftWidth(Math.min(dragStartWidth.current + dx, roomFor(rightShown)))}
                         onReset={resetLeftWidth}
                     />
                 )}
@@ -588,74 +600,44 @@ export default function Layout() {
                             />
                         </div>
                     </div>
+
+                    {/* System Log tab: always mounted, so no line is lost while another tab is open */}
+                    <div style={{
+                        display: centerTab === "log" ? "flex" : "none",
+                        flexDirection: "column", flex: 1,
+                        overflow: "hidden", padding: 16,
+                    }}>
+                        <div style={{
+                            flex: 1, minHeight: 0, background: SURFACE,
+                            border: `1px solid ${BORDER}`,
+                            borderRadius: 14, overflow: "hidden",
+                            display: "flex", flexDirection: "column",
+                        }}>
+                            <TerminalLogPanel />
+                        </div>
+                    </div>
                 </main>
 
                 <ResizeHandle
                     label="Resize right panel"
-                    onDragStart={() => { dragStartWidth.current = rightWidth; }}
-                    onDrag={(dx) => setRightWidth(Math.min(dragStartWidth.current - dx, roomFor(narrow ? 0 : leftWidth)))}
+                    onDragStart={() => { dragStartWidth.current = rightShown; }}
+                    onDrag={(dx) => setRightWidth(Math.min(
+                        dragStartWidth.current - dx,
+                        roomFor(narrow ? 0 : leftWidth),
+                        mirrorFitWidth ?? Infinity,
+                    ))}
                     onReset={resetRightWidth}
                 />
 
                 {/* RIGHT PANEL */}
                 <aside style={{
-                    width: narrow ? Math.min(rightWidth, 260) : rightWidth, flexShrink: 0,
+                    width: narrow ? Math.min(rightShown, 260) : rightShown, flexShrink: 0,
                     background: SURFACE, borderLeft: `1px solid ${BORDER}`,
                     display: "flex", flexDirection: "column",
                     overflow: "hidden",
                 }}>
-                    {/* Tab bar */}
-                    <div style={{
-                        display: "flex", borderBottom: `1px solid ${BORDER}`,
-                        flexShrink: 0,
-                    }}>
-                        {(["log", "inspector"] as RightTab[]).map((tab) => {
-                            const label = tab === "log" ? "System Log" : "UI Inspector";
-                            const active = rightTab === tab;
-                            return (
-                                <button
-                                    key={tab}
-                                    onClick={() => setRightTab(tab)}
-                                    style={{
-                                        flex: 1, padding: "10px 0",
-                                        background: "none", border: "none",
-                                        borderBottom: active ? `2px solid ${ACCENT}` : "2px solid transparent",
-                                        color: active ? ACCENT : DIM,
-                                        fontSize: 11, fontWeight: active ? 700 : 500,
-                                        cursor: "pointer", letterSpacing: "0.4px",
-                                        transition: "color 0.15s, border-color 0.15s",
-                                        marginBottom: -1,
-                                        outline: "none",
-                                    }}
-                                >
-                                    {label}
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {/* Tab content */}
-                    <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-                        {rightTab === "log" && <TerminalLogPanel />}
-                        {rightTab === "inspector" && (
-                            <InspectorPanel
-                                serial={activeSerial}
-                                elements={inspectorElements}
-                                loading={inspectorLoading}
-                                error={inspectorError}
-                                screenHash={inspectorScreenHash}
-                                bookmarkedScreenHash={inspectorBookmarkHash}
-                                canRestoreBookmark={Boolean(inspectorBookmarkHash && inspectorScreenCache[inspectorBookmarkHash])}
-                                onDump={dumpInspector}
-                                onBookmarkCurrent={bookmarkCurrentInspectorScreen}
-                                onRestoreBookmark={restoreBookmarkedInspectorScreen}
-                                onTap={(x, y) => {
-                                    setPrefillTap({ x, y });
-                                    setCenterTab("automation");
-                                }}
-                            />
-                        )}
-                    </div>
+                    {/* Phone mirror: scrcpy's window embedded here */}
+                    <MirrorPanel serial={activeSerial} onFitWidth={setMirrorFitWidth} />
                 </aside>
             </div>
 

@@ -117,6 +117,21 @@ export async function invokeGetScrcpyStatus(): Promise<ScrcpyStatus> {
     return invoke<ScrcpyStatus>("get_scrcpy_preview_status");
 }
 
+/** Where the embedded mirror goes: physical pixels in Tezzy's window (CSS px × devicePixelRatio). */
+export type MirrorBounds = { x: number; y: number; w: number; h: number };
+
+export async function invokeStartMirror(bounds: MirrorBounds): Promise<string> {
+    return invoke<string>("start_mirror", { bounds });
+}
+
+export async function invokeSetMirrorBounds(bounds: MirrorBounds, visible: boolean): Promise<void> {
+    return invoke<void>("set_mirror_bounds", { bounds, visible });
+}
+
+export async function invokeStopMirror(): Promise<string> {
+    return invoke<string>("stop_mirror");
+}
+
 export async function invokeInstallAndLaunchApk(apkPath: string): Promise<InstallResult> {
     return invoke<InstallResult>("install_and_launch_apk", { apkPath });
 }

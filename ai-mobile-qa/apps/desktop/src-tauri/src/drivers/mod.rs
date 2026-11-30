@@ -5,4 +5,5 @@ pub mod appium_client;
 pub mod appium_server;
 pub mod device_signals;
 pub mod scrcpy;
+pub mod window_embed;
 pub mod uihierarchy;

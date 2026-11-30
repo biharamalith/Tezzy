@@ -245,6 +245,13 @@ pub fn stop_scrcpy(app: &AppHandle) -> Result<String, ProcessError> {
 	}
 }
 
+/// The process id of the running scrcpy, if any.
+pub fn scrcpy_pid() -> Option<u32> {
+	let mut guard = scrcpy_storage().lock().unwrap();
+	let child = guard.as_mut()?;
+	matches!(child.try_wait(), Ok(None)).then(|| child.id())
+}
+
 /// Returns true if scrcpy is currently running.
 pub fn is_scrcpy_running() -> bool {
 	let guard = scrcpy_storage().lock().unwrap();
