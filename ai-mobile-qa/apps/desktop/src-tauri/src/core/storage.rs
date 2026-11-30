@@ -2,7 +2,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 
@@ -132,26 +131,3 @@ pub fn set_active_session(session: Option<ActiveSession>) -> Result<(), String> 
 	Ok(())
 }
 
-// ── Smoke-check stop flag ──────────────────────────────────────────────────
-
-/// Atomic flag set when the user requests early termination of a smoke run.
-static SMOKE_STOP_REQUESTED: OnceLock<AtomicBool> = OnceLock::new();
-
-fn smoke_stop_flag() -> &'static AtomicBool {
-	SMOKE_STOP_REQUESTED.get_or_init(|| AtomicBool::new(false))
-}
-
-/// Signals the running smoke check to stop after the current step.
-pub fn request_smoke_stop() {
-	smoke_stop_flag().store(true, Ordering::Relaxed);
-}
-
-/// Clears the stop flag — must be called before starting a new smoke run.
-pub fn clear_smoke_stop() {
-	smoke_stop_flag().store(false, Ordering::Relaxed);
-}
-
-/// Returns true if the smoke check should abort.
-pub fn is_smoke_stop_requested() -> bool {
-	smoke_stop_flag().load(Ordering::Relaxed)
-}

@@ -62,29 +62,12 @@ pub struct ScreenshotTakenEvent {
 	pub ts: u64,
 }
 
-/// Smoke check / auto-explore progress event.
-/// Emitted once per step and once at completion.
-#[derive(Debug, Clone, Serialize)]
-pub struct RunProgressEvent {
-	/// Current step index (1-based).
-	pub step: u32,
-	/// Total steps configured for this run.
-	pub total: u32,
-	/// Human-readable description of the step action, e.g. "tap:OK" or "dead_tap".
-	pub action: String,
-	/// One of: "running" | "warn" | "error" | "done" | "stopped"
-	pub status: String,
-	/// Optional path to the screenshot taken at this step.
-	pub screenshot: Option<String>,
-}
-
 const LOG_EVENT: &str = "tezzy:log";
 const DEVICE_STATE_EVENT: &str = "tezzy:device_state";
 const SCRCPY_STATE_EVENT: &str = "tezzy:scrcpy_state";
 const APPIUM_STATE_EVENT: &str = "tezzy:appium_state";
 const SESSION_STATE_EVENT: &str = "tezzy:session_state";
 const SCREENSHOT_TAKEN_EVENT: &str = "tezzy:screenshot_taken";
-const RUN_PROGRESS_EVENT: &str = "tezzy:run_progress";
 const MAX_LOG_LEN: usize = 4096;
 
 fn now_millis() -> u64 {
@@ -192,29 +175,4 @@ pub fn emit_screenshot_taken(app: &AppHandle, path: &str) -> Result<(), String> 
 	};
 	app.emit_all(SCREENSHOT_TAKEN_EVENT, payload)
 		.map_err(|err| format!("Failed to emit screenshot_taken: {err}"))
-}
-
-/// Emit a smoke-check / auto-explore step progress event.
-///
-/// **What**: Broadcasts `tezzy:run_progress` with step index, total steps,
-/// action description, status, and optional screenshot path.
-/// **Security**: `action` and `status` are produced internally — no user input.
-/// **Complexity**: O(1).
-pub fn emit_run_progress(
-	app: &AppHandle,
-	step: u32,
-	total: u32,
-	action: &str,
-	status: &str,
-	screenshot: Option<String>,
-) -> Result<(), String> {
-	let payload = RunProgressEvent {
-		step,
-		total,
-		action: action.to_string(),
-		status: status.to_string(),
-		screenshot,
-	};
-	app.emit_all(RUN_PROGRESS_EVENT, payload)
-		.map_err(|err| format!("Failed to emit run_progress: {err}"))
 }
