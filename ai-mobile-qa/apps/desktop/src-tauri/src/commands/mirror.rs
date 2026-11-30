@@ -21,6 +21,9 @@ pub struct MirrorBounds {
 	pub y: i32,
 	pub w: i32,
 	pub h: i32,
+	/// Corner radius, in the same pixels (0 = square).
+	#[serde(default)]
+	pub r: i32,
 }
 
 fn mirror_window() -> Option<isize> {
@@ -32,7 +35,7 @@ fn mirror_window() -> Option<isize> {
 pub async fn start_mirror(app: AppHandle, window: Window, bounds: MirrorBounds) -> Result<String, String> {
 	if is_scrcpy_running() {
 		if let Some(hwnd) = mirror_window() {
-			window_embed::place(hwnd, bounds.x, bounds.y, bounds.w, bounds.h)?;
+			window_embed::place(hwnd, bounds.x, bounds.y, bounds.w, bounds.h, bounds.r)?;
 			return Ok("Mirror already running".to_string());
 		}
 		return Err("scrcpy is already open in its own window (Live Preview). Stop it there first.".to_string());
@@ -59,7 +62,7 @@ pub async fn start_mirror(app: AppHandle, window: Window, bounds: MirrorBounds) 
 	};
 
 	let parent = window.hwnd().map_err(|e| format!("Cannot get Tezzy's window: {}", e))?.0;
-	if let Err(e) = window_embed::attach(child, parent).and_then(|_| window_embed::place(child, bounds.x, bounds.y, bounds.w, bounds.h)) {
+	if let Err(e) = window_embed::attach(child, parent).and_then(|_| window_embed::place(child, bounds.x, bounds.y, bounds.w, bounds.h, bounds.r)) {
 		let _ = stop_scrcpy(&app);
 		return Err(format!("Could not embed the mirror: {}", e));
 	}
@@ -78,7 +81,7 @@ pub fn set_mirror_bounds(bounds: MirrorBounds, visible: bool) -> Result<(), Stri
 		window_embed::hide(hwnd);
 		return Ok(());
 	}
-	if let Err(e) = window_embed::place(hwnd, bounds.x, bounds.y, bounds.w, bounds.h) {
+	if let Err(e) = window_embed::place(hwnd, bounds.x, bounds.y, bounds.w, bounds.h, bounds.r) {
 		// scrcpy has closed (phone unplugged, or stopped elsewhere).
 		*MIRROR_WINDOW.lock().unwrap() = None;
 		return Err(e);

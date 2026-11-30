@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
-const ACCENT = "#9D7BFF";
+import { T, alpha } from "./theme";
+const ACCENT = T.accent;
 
 /** A panel width the user can change, remembered between launches. */
 export function usePersistentWidth(key: string, initial: number, min: number, max: number) {
@@ -70,7 +71,7 @@ export function ResizeHandle({ onDragStart, onDrag, onReset, label }: {
         >
             <div style={{
                 width: 2, height: "100%",
-                background: active ? ACCENT : hover ? `${ACCENT}88` : "transparent",
+                background: active ? ACCENT : hover ? `${alpha(ACCENT, 0.53)}` : "transparent",
                 transition: "background .15s",
             }} />
         </div>

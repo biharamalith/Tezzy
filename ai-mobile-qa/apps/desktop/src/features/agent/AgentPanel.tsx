@@ -8,16 +8,17 @@ import {
     listenAgentTurn,
 } from "../../lib/tauri";
 
+import { T, alpha } from "../../app/theme";
 // Same tokens as the layout.
-const CARD = "#0F1420";
-const BORDER = "#1C2333";
-const TEXT = "#E6EDF3";
-const MUTED = "#8B949E";
-const DIM = "#6E7681";
-const ACCENT = "#9D7BFF";
-const SUCCESS = "#3FB950";
-const WARN = "#E3B341";
-const ERR = "#F85149";
+const CARD = T.card;
+const BORDER = T.border;
+const TEXT = T.text;
+const MUTED = T.muted;
+const DIM = T.dim;
+const ACCENT = T.accent;
+const SUCCESS = T.success;
+const WARN = T.warn;
+const ERR = T.error;
 
 const FORM_KEY = "tezzy.agent.form";
 
@@ -73,13 +74,13 @@ const label: React.CSSProperties = {
 };
 
 const input: React.CSSProperties = {
-    width: "100%", boxSizing: "border-box", background: "#0B0F15", border: `1px solid ${BORDER}`,
+    width: "100%", boxSizing: "border-box", background: T.input, border: `1px solid ${BORDER}`,
     color: TEXT, padding: "7px 9px", borderRadius: 6, fontSize: 12, outline: "none", fontFamily: "inherit",
 };
 
 const button = (color: string, disabled: boolean): React.CSSProperties => ({
-    background: disabled ? "rgba(139,148,158,0.08)" : `${color}22`,
-    border: `1px solid ${disabled ? BORDER : `${color}66`}`,
+    background: disabled ? alpha(T.muted, 0.08) : `${alpha(color, 0.13)}`,
+    border: `1px solid ${disabled ? BORDER : `${alpha(color, 0.4)}`}`,
     color: disabled ? DIM : color, padding: "8px 16px", borderRadius: 7,
     fontSize: 12, fontWeight: 600, cursor: disabled ? "default" : "pointer",
 });
@@ -178,7 +179,7 @@ export default function AgentPanel() {
 
             <div role="tablist" aria-label="Test mode" style={{
                 display: "inline-flex", gap: 4, padding: 3, marginBottom: 16,
-                background: "#0B0F15", border: `1px solid ${BORDER}`, borderRadius: 8,
+                background: T.input, border: `1px solid ${BORDER}`, borderRadius: 8,
             }}>
                 {MODES.map((m) => {
                     const active = mode === m.id;
@@ -189,14 +190,14 @@ export default function AgentPanel() {
                                 display: "inline-flex", alignItems: "center", gap: 6,
                                 padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600,
                                 border: "none", cursor: running ? "default" : "pointer",
-                                background: active ? `${ACCENT}26` : "transparent",
+                                background: active ? `${alpha(ACCENT, 0.15)}` : "transparent",
                                 color: active ? TEXT : MUTED,
                             }}>
                             {m.label}
                             {m.badge && (
                                 <span style={{
                                     fontSize: 9, fontWeight: 700, letterSpacing: "0.5px", padding: "1px 5px",
-                                    borderRadius: 4, background: `${WARN}22`, color: WARN, border: `1px solid ${WARN}55`,
+                                    borderRadius: 4, background: `${alpha(WARN, 0.13)}`, color: WARN, border: `1px solid ${alpha(WARN, 0.33)}`,
                                 }}>{m.badge}</span>
                             )}
                         </button>
@@ -206,14 +207,14 @@ export default function AgentPanel() {
 
             {mode === "scenario" && (
                 <div style={{
-                    padding: "18px 20px", borderRadius: 10, background: "#0B0F15",
-                    border: `1px dashed ${WARN}66`,
+                    padding: "18px 20px", borderRadius: 10, background: T.input,
+                    border: `1px dashed ${alpha(WARN, 0.4)}`,
                 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                         <span style={{ fontSize: 14, fontWeight: 700 }}>Scenario-based testing</span>
                         <span style={{
                             fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 4,
-                            background: `${WARN}22`, color: WARN,
+                            background: `${alpha(WARN, 0.13)}`, color: WARN,
                         }}>Coming in V2</span>
                     </div>
                     <p style={{ margin: "0 0 10px", fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
@@ -301,7 +302,7 @@ export default function AgentPanel() {
             {turns.length > 0 && (
                 <div style={{
                     marginTop: 14, maxHeight: 320, overflowY: "auto", border: `1px solid ${BORDER}`,
-                    borderRadius: 8, background: "#0B0F15",
+                    borderRadius: 8, background: T.input,
                 }}>
                     {turns.map((t, i) => (
                         <div key={`${t.run_id}-${t.step}-${i}`} style={{
@@ -325,12 +326,12 @@ export default function AgentPanel() {
             {error && (
                 <div style={{
                     marginTop: 14, padding: "10px 12px", borderRadius: 8, fontSize: 12,
-                    background: "rgba(248,81,73,0.08)", border: "1px solid rgba(248,81,73,0.3)", color: ERR,
+                    background: alpha(T.error, 0.08), border: `1px solid ${alpha(T.error, 0.3)}`, color: ERR,
                 }}>{error}</div>
             )}
 
             {result && (
-                <div style={{ marginTop: 14, padding: "14px 16px", borderRadius: 10, border: `1px solid ${BORDER}`, background: "#0B0F15" }}>
+                <div style={{ marginTop: 14, padding: "14px 16px", borderRadius: 10, border: `1px solid ${BORDER}`, background: T.input }}>
                     <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 12, color: MUTED, marginBottom: 8 }}>
                         <span style={{ color: result.end_reason === "finished" ? SUCCESS : WARN, fontWeight: 700 }}>
                             {END_LABEL[result.end_reason] ?? result.end_reason}

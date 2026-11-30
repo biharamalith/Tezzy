@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { ResizeHandle, usePersistentWidth } from "./resizable";
 
-import LivePreviewPanel from "../features/preview/LivePreviewPanel";
+import DevicePanel from "../features/preview/DevicePanel";
 import TerminalLogPanel from "../features/logs/TerminalLogPanel";
 import MirrorPanel from "../features/preview/MirrorPanel";
+import SettingsPanel from "../features/settings/SettingsPanel";
 import SessionPanel from "../features/sessions/SessionPanel";
 import ScreenshotPanel from "../features/reports/ScreenshotPanel";
 import InspectorPanel from "../features/explorer/InspectorPanel";
@@ -22,28 +23,30 @@ import {
     listenDeviceState,
 } from "../lib/tauri";
 
+import { T, alpha } from "./theme";
 // ── Design tokens ──────────────────────────────────────────────────────────────
-const BG        = "#0D1117";
-const SURFACE   = "#080C12";
-const CARD      = "#0F1420";
-const ACCENT    = "#9D7BFF";
-const SUCCESS   = "#3FB950";
-const ERR       = "#F85149";
-const WARN      = "#E3B341";
-const BORDER    = "#1C2333";
-const TEXT      = "#E6EDF3";
-const MUTED     = "#8B949E";
-const DIM       = "#6E7681";
-const GHOST     = "#4a5568";
+const BG        = T.bg;
+const SURFACE   = T.surface;
+const CARD      = T.card;
+const ACCENT    = T.accent;
+const SUCCESS   = T.success;
+const ERR       = T.error;
+const WARN      = T.warn;
+const BORDER    = T.border;
+const TEXT      = T.text;
+const MUTED     = T.muted;
+const DIM       = T.dim;
+const GHOST     = T.ghost;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
-type CenterTab = "preview" | "automation" | "agent" | "inspector" | "log";
+/** "settings" is opened from the gear buttons, not from the tab bar. */
+type CenterTab = "preview" | "automation" | "agent" | "inspector" | "log" | "settings";
 
 const NAV: { id: CenterTab; label: string; dot: string }[] = [
-    { id: "preview",    label: "Live Preview", dot: ACCENT   },
+    { id: "preview",    label: "Device",       dot: ACCENT   },
     { id: "automation", label: "Automation",   dot: SUCCESS  },
     { id: "agent",      label: "AI Agent",     dot: ACCENT   },
-    { id: "inspector",  label: "Inspector",    dot: "#58A6FF" },
+    { id: "inspector",  label: "Inspector",    dot: T.info },
     { id: "log",        label: "System Log",   dot: WARN     },
 ];
 
@@ -132,6 +135,17 @@ function SparkIcon({ color = ACCENT }: { color?: string }) {
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
             stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z" />
+        </svg>
+    );
+}
+
+// Gear SVG (settings)
+function GearIcon({ color = ACCENT, size = 13 }: { color?: string; size?: number }) {
+    return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
+            stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
     );
 }
@@ -301,7 +315,7 @@ export default function Layout() {
     // ── Render ─────────────────────────────────────────────────────────────────
     return (
         <div style={{
-            background: BG, color: TEXT, height: "100vh",
+            background: BG, color: TEXT, height: "100%",
             display: "flex", flexDirection: "column",
             fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif',
             overflow: "hidden",
@@ -316,12 +330,12 @@ export default function Layout() {
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: narrow ? 0 : 200, flexShrink: 0 }}>
                     <div style={{
                         width: 30, height: 30, borderRadius: 9,
-                        background: `linear-gradient(135deg, ${ACCENT} 0%, #5B3FD4 100%)`,
+                        background: `linear-gradient(135deg, ${ACCENT} 0%, ${T.accentStrong} 100%)`,
                         display: "flex", alignItems: "center", justifyContent: "center",
-                        boxShadow: `0 2px 12px rgba(157,123,255,0.45)`,
+                        boxShadow: `0 2px 12px ${alpha(T.accent, 0.45)}`,
                         flexShrink: 0,
                     }}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff"
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={T.onAccent}
                             strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
                         </svg>
@@ -347,7 +361,7 @@ export default function Layout() {
                                 style={{
                                     display: "flex", alignItems: "center", gap: 6,
                                     padding: "5px 12px", borderRadius: 7, border: "none",
-                                    background: active ? "rgba(157,123,255,0.13)" : "transparent",
+                                    background: active ? alpha(T.accent, 0.13) : "transparent",
                                     color: active ? TEXT : DIM,
                                     fontSize: 12, fontWeight: active ? 600 : 500,
                                     cursor: "pointer",
@@ -375,6 +389,19 @@ export default function Layout() {
                     </div>
                     <span style={{ color: BORDER }}>·</span>
                     <span>Active: {activeSerial ?? "None"}</span>
+                    <button
+                        onClick={() => handleTabClick("settings")}
+                        title="Settings"
+                        aria-label="Settings"
+                        style={{
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            width: 28, height: 28, marginLeft: 4, borderRadius: 7, cursor: "pointer",
+                            border: `1px solid ${centerTab === "settings" ? alpha(T.accent, 0.4) : "transparent"}`,
+                            background: centerTab === "settings" ? alpha(T.accent, 0.12) : "transparent",
+                        }}
+                    >
+                        <GearIcon size={15} color={centerTab === "settings" ? ACCENT : MUTED} />
+                    </button>
                 </div>
             </header>
 
@@ -404,7 +431,7 @@ export default function Layout() {
                                             padding: "7px 16px",
                                             borderTop: "none", borderRight: "none", borderBottom: "none",
                                             borderLeft: `2px solid ${active ? ACCENT : "transparent"}`,
-                                            background: active ? "rgba(157,123,255,0.09)" : "transparent",
+                                            background: active ? alpha(T.accent, 0.09) : "transparent",
                                             color: active ? TEXT : DIM,
                                             fontSize: 12, fontWeight: active ? 600 : 400,
                                             cursor: "pointer", textAlign: "left",
@@ -453,7 +480,7 @@ export default function Layout() {
                                 disabled={devices.length === 0}
                                 style={{
                                     width: "100%",
-                                    background: "#0B0F15", border: `1px solid ${BORDER}`,
+                                    background: T.input, border: `1px solid ${BORDER}`,
                                     color: devices.length === 0 ? GHOST : TEXT,
                                     padding: "6px 8px", borderRadius: 6,
                                     fontSize: 11, outline: "none", cursor: devices.length > 0 ? "pointer" : "default",
@@ -480,7 +507,7 @@ export default function Layout() {
                             <div style={{
                                 display: "flex", alignItems: "center", gap: 7,
                                 padding: "5px 9px", borderRadius: 6,
-                                background: "rgba(255,255,255,0.025)",
+                                background: alpha(T.text, 0.025),
                                 border: `1px solid ${BORDER}`,
                             }}>
                                 <Dot color={adbOk ? SUCCESS : ERR} glow={adbOk} />
@@ -490,7 +517,7 @@ export default function Layout() {
                                 </span>
                                 <span style={{
                                     fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 3,
-                                    background: adbOk ? "rgba(63,185,80,0.12)" : "rgba(248,81,73,0.12)",
+                                    background: adbOk ? alpha(T.success, 0.12) : alpha(T.error, 0.12),
                                     color: adbOk ? SUCCESS : ERR, letterSpacing: "0.3px",
                                 }}>
                                     {adbOk ? "OK" : "MISS"}
@@ -499,6 +526,26 @@ export default function Layout() {
                         </div>
 
                         <div style={{ flex: 1 }} />
+
+                        {/* Settings, pinned to the bottom of the sidebar */}
+                        <div style={{ borderTop: `1px solid ${BORDER}`, padding: "6px 0" }}>
+                            <button
+                                onClick={() => handleTabClick("settings")}
+                                style={{
+                                    display: "flex", alignItems: "center", gap: 9,
+                                    padding: "8px 16px", width: "100%",
+                                    borderTop: "none", borderRight: "none", borderBottom: "none",
+                                    borderLeft: `2px solid ${centerTab === "settings" ? ACCENT : "transparent"}`,
+                                    background: centerTab === "settings" ? alpha(T.accent, 0.09) : "transparent",
+                                    color: centerTab === "settings" ? TEXT : DIM,
+                                    fontSize: 12, fontWeight: centerTab === "settings" ? 600 : 400,
+                                    cursor: "pointer", textAlign: "left", outline: "none",
+                                }}
+                            >
+                                <GearIcon color={centerTab === "settings" ? ACCENT : DIM} />
+                                Settings
+                            </button>
+                        </div>
                     </aside>
                 )}
                 {!narrow && (
@@ -516,19 +563,14 @@ export default function Layout() {
                     display: "flex", flexDirection: "column",
                     overflow: "hidden", background: BG,
                 }}>
-                    {/* Live Preview tab */}
+                    {/* Device tab: the phone's details and app install (the mirror is in the right panel) */}
                     <div style={{
                         display: centerTab === "preview" ? "flex" : "none",
                         flexDirection: "column", flex: 1,
                         overflow: "auto", padding: 16, gap: 12,
                     }}>
-                        <div style={{
-                            background: CARD,
-                            border: `1px solid ${BORDER}`,
-                            borderRadius: 14, padding: "22px 24px",
-                            flexShrink: 0,
-                        }}>
-                            <LivePreviewPanel />
+                        <div style={{ flexShrink: 0 }}>
+                            <DevicePanel device={devices.find((d) => d.serial === activeSerial) ?? null} />
                         </div>
                         <div style={{ flexShrink: 0 }}>
                             <ScreenshotPanel />
@@ -616,6 +658,13 @@ export default function Layout() {
                             <TerminalLogPanel />
                         </div>
                     </div>
+
+                    {/* Settings */}
+                    {centerTab === "settings" && (
+                        <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
+                            <SettingsPanel />
+                        </div>
+                    )}
                 </main>
 
                 <ResizeHandle
@@ -644,7 +693,7 @@ export default function Layout() {
             {/* STATUS BAR */}
             <footer style={{
                 height: 26, flexShrink: 0,
-                background: "#060A0F", borderTop: `1px solid ${BORDER}`,
+                background: T.surface, borderTop: `1px solid ${BORDER}`,
                 display: "flex", alignItems: "center",
                 padding: "0 14px", gap: 14,
                 fontSize: 10, color: GHOST, letterSpacing: "0.2px",

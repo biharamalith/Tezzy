@@ -19,6 +19,7 @@ fn main() {
 			commands::mirror::start_mirror,
 			commands::mirror::set_mirror_bounds,
 			commands::mirror::stop_mirror,
+			commands::appearance::set_title_bar_theme,
 			commands::apk::install_and_launch_apk,
 			commands::appium::ensure_appium,
 			commands::appium::start_appium,

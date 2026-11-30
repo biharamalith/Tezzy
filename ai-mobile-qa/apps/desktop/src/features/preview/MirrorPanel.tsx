@@ -9,40 +9,47 @@ import {
     listenScrcpyState,
 } from "../../lib/tauri";
 
-const BORDER = "#1C2333";
-const TEXT = "#E6EDF3";
-const MUTED = "#8B949E";
-const DIM = "#6E7681";
-const ACCENT = "#9D7BFF";
-const SUCCESS = "#3FB950";
-const ERR = "#F85149";
+import { T, alpha } from "../../app/theme";
 
 /** Width / height of a typical phone, until the real screen size is known. */
 const DEFAULT_ASPECT = 9 / 20;
 
-/**
- * The largest box with the phone's proportions that fits in `el`, centred,
- * in physical pixels of Tezzy's window: what the embedded scrcpy window needs.
- */
-function fitBounds(el: HTMLElement, aspect: number): MirrorBounds {
+// The drawn phone, in CSS pixels.
+const MARGIN = 14;        // space between the phone and the panel edges
+const BEZEL = 9;          // frame thickness around the screen
+const SCREEN_RADIUS = 20; // rounded screen corners (the mirror window is cut to match)
+/** Phones are dark-framed in either theme. */
+const BEZEL_COLOR = "#0B0D11";
+
+type Size = { w: number; h: number };
+
+/** The screen size (CSS px) that fits the slot in the phone's proportions, with room for the frame. */
+function fitScreen(slot: Size, aspect: number): Size {
+    const maxW = Math.max(0, slot.w - 2 * (MARGIN + BEZEL));
+    const maxH = Math.max(0, slot.h - 2 * (MARGIN + BEZEL));
+    const h = Math.min(maxH, maxW / aspect);
+    return { w: Math.floor(h * aspect), h: Math.floor(h) };
+}
+
+/** The screen element's place in Tezzy's window, in physical pixels. */
+function boundsOf(el: HTMLElement): MirrorBounds {
     const r = el.getBoundingClientRect();
-    const h = Math.min(r.height, r.width / aspect);
-    const w = h * aspect;
     const dpr = window.devicePixelRatio || 1;
     return {
-        x: Math.round((r.left + (r.width - w) / 2) * dpr),
-        y: Math.round((r.top + (r.height - h) / 2) * dpr),
-        w: Math.round(w * dpr),
-        h: Math.round(h * dpr),
+        x: Math.round(r.left * dpr),
+        y: Math.round(r.top * dpr),
+        w: Math.round(r.width * dpr),
+        h: Math.round(r.height * dpr),
+        r: Math.round(SCREEN_RADIUS * dpr),
     };
 }
 
 /**
- * The phone mirror: scrcpy's own window placed over the `slot` div (Windows only).
- * scrcpy draws and takes mouse and keyboard input itself; this panel only keeps
- * its window on the slot, in the phone's proportions, when the layout changes.
+ * The phone mirror: scrcpy's own window placed over the drawn phone's screen
+ * (Windows only). scrcpy draws and takes mouse and keyboard input itself; this
+ * panel draws the phone frame and keeps the window on its screen area.
  *
- * `onFitWidth` gets the panel width (CSS px) at which the phone fills the slot's
+ * `onFitWidth` gets the panel width (CSS px) at which the phone fills the panel's
  * full height: the layout uses it as the panel's maximum width.
  */
 export default function MirrorPanel({ serial, onFitWidth }: {
@@ -50,7 +57,9 @@ export default function MirrorPanel({ serial, onFitWidth }: {
     onFitWidth?: (width: number) => void;
 }) {
     const slot = useRef<HTMLDivElement>(null);
+    const screen = useRef<HTMLDivElement>(null);
     const [aspect, setAspect] = useState(DEFAULT_ASPECT);
+    const [slotSize, setSlotSize] = useState<Size>({ w: 0, h: 0 });
     const [running, setRunning] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -68,37 +77,43 @@ export default function MirrorPanel({ serial, onFitWidth }: {
             .catch(() => { /* keep the default */ });
     }, [serial]);
 
-    // Report the widest useful panel: the slot's height times the phone's proportions.
+    // Track the slot's size; report the widest useful panel to the layout.
     useEffect(() => {
         const el = slot.current;
-        if (!el || !onFitWidth) return;
-        const report = () => {
-            const panel = el.parentElement?.getBoundingClientRect().width ?? 0;
+        if (!el) return;
+        const measure = () => {
             const r = el.getBoundingClientRect();
-            const chrome = panel - r.width; // borders around the slot
-            onFitWidth(Math.ceil(r.height * aspect + chrome));
+            setSlotSize({ w: r.width, h: r.height });
+            if (onFitWidth) {
+                const panel = el.parentElement?.getBoundingClientRect().width ?? r.width;
+                const chrome = panel - r.width; // borders around the slot
+                const screenAtFullHeight = Math.max(0, r.height - 2 * (MARGIN + BEZEL)) * aspect;
+                onFitWidth(Math.ceil(screenAtFullHeight + 2 * (MARGIN + BEZEL) + chrome));
+            }
         };
-        const ro = new ResizeObserver(report);
+        const ro = new ResizeObserver(measure);
         ro.observe(el);
-        report();
+        measure();
         return () => ro.disconnect();
     }, [aspect, onFitWidth]);
+
+    const screenSize = fitScreen(slotSize, aspect);
 
     const follow = useCallback(() => {
         cancelAnimationFrame(frame.current);
         frame.current = requestAnimationFrame(() => {
-            const el = slot.current;
+            const el = screen.current;
             if (!el) return;
-            const b = fitBounds(el, aspect);
+            const b = boundsOf(el);
             invokeSetMirrorBounds(b, b.w > 0 && b.h > 0).catch(() => setRunning(false));
         });
-    }, [aspect]);
+    }, []);
 
-    // Keep the window on the slot: panel resizes (the dividers) and Tezzy window resizes.
+    // Keep the window on the screen area: panel resizes (the dividers) and Tezzy window resizes.
     useEffect(() => {
-        if (!running || !slot.current) return;
+        if (!running || !screen.current) return;
         const ro = new ResizeObserver(follow);
-        ro.observe(slot.current);
+        ro.observe(screen.current);
         window.addEventListener("resize", follow);
         follow();
         return () => {
@@ -107,6 +122,9 @@ export default function MirrorPanel({ serial, onFitWidth }: {
             cancelAnimationFrame(frame.current);
         };
     }, [running, follow]);
+
+    // The screen area moves without resizing when the panel's height changes: follow it too.
+    useEffect(() => { if (running) follow(); }, [running, follow, screenSize.w, screenSize.h, slotSize.w, slotSize.h]);
 
     // scrcpy stops on its own when the phone is unplugged.
     useEffect(() => {
@@ -118,10 +136,10 @@ export default function MirrorPanel({ serial, onFitWidth }: {
     }, []);
 
     async function start() {
-        if (!slot.current) return;
+        if (!screen.current) return;
         setBusy(true); setError(null);
         try {
-            await invokeStartMirror(fitBounds(slot.current, aspect));
+            await invokeStartMirror(boundsOf(screen.current));
             setRunning(true);
         } catch (e) {
             setError(String(e));
@@ -136,47 +154,66 @@ export default function MirrorPanel({ serial, onFitWidth }: {
         setRunning(false); setBusy(false);
     }
 
+    const canStart = !busy && (running || !!serial);
+
     return (
         <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
             <div style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "10px 14px",
-                borderBottom: `1px solid ${BORDER}`, flexShrink: 0,
+                borderBottom: `1px solid ${T.border}`, flexShrink: 0,
             }}>
                 <span style={{
                     width: 7, height: 7, borderRadius: "50%",
-                    background: running ? SUCCESS : DIM, boxShadow: running ? `0 0 6px ${SUCCESS}` : "none",
+                    background: running ? T.success : T.dim,
+                    boxShadow: running ? `0 0 6px ${T.success}` : "none",
                 }} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: ACCENT, flex: 1 }}>Phone mirror</span>
-                <button disabled={busy || (!running && !serial)} onClick={running ? stop : start} style={{
-                    background: running ? `${ERR}1f` : `${ACCENT}22`,
-                    border: `1px solid ${running ? `${ERR}66` : `${ACCENT}66`}`,
-                    color: running ? ERR : ACCENT, borderRadius: 6, padding: "4px 12px",
-                    fontSize: 11, fontWeight: 600, cursor: busy ? "default" : "pointer",
-                    opacity: busy || (!running && !serial) ? 0.5 : 1,
+                <span style={{ fontSize: 12, fontWeight: 700, color: T.text, flex: 1 }}>Phone mirror</span>
+                <button disabled={!canStart} onClick={running ? stop : start} style={{
+                    background: running ? alpha(T.error, 0.12) : alpha(T.accent, 0.13),
+                    border: `1px solid ${alpha(running ? T.error : T.accent, 0.4)}`,
+                    color: running ? T.error : T.accent, borderRadius: 6, padding: "4px 12px",
+                    fontSize: 11, fontWeight: 600, cursor: canStart ? "pointer" : "default",
+                    opacity: canStart ? 1 : 0.5,
                 }}>
                     {busy ? "..." : running ? "Stop" : "Start"}
                 </button>
             </div>
 
-            {/* The scrcpy window is placed over this slot, in the phone's proportions. */}
             <div ref={slot} style={{
-                flex: 1, minHeight: 0, background: "#05070B",
+                flex: 1, minHeight: 0, overflow: "hidden",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                textAlign: "center", overflow: "hidden",
+                background: T.sunken,
             }}>
-                {!running && (
-                    <div style={{ fontSize: 12, color: MUTED, lineHeight: 1.6, maxWidth: 240, padding: 20 }}>
-                        {error ? (
-                            <span style={{ color: ERR }}>{error}</span>
-                        ) : serial ? (
-                            <>
-                                <div style={{ color: TEXT, fontWeight: 600, marginBottom: 4 }}>Mirror {serial} here</div>
-                                Press <b>Start</b>. You can click and type on the mirror to control the phone.
-                                Drag the divider on the left to resize it.
-                            </>
-                        ) : (
-                            "Connect a phone to mirror it here."
-                        )}
+                {screenSize.w > 0 && (
+                    // The phone: a dark frame around the screen area.
+                    <div style={{
+                        padding: BEZEL, borderRadius: SCREEN_RADIUS + BEZEL,
+                        background: BEZEL_COLOR,
+                        boxShadow: `0 0 0 1px ${T.borderStrong}, ${T.shadow}`,
+                    }}>
+                        {/* The scrcpy window is placed exactly over this element. */}
+                        <div ref={screen} style={{
+                            width: screenSize.w, height: screenSize.h, borderRadius: SCREEN_RADIUS,
+                            background: "#000", overflow: "hidden",
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            textAlign: "center",
+                        }}>
+                            {!running && (
+                                <div style={{ fontSize: 12, color: "#9AA4B2", lineHeight: 1.6, padding: 18 }}>
+                                    {error ? (
+                                        <span style={{ color: "#FF7B72" }}>{error}</span>
+                                    ) : serial ? (
+                                        <>
+                                            <div style={{ color: "#E6EDF3", fontWeight: 600, marginBottom: 6 }}>{serial}</div>
+                                            Press <b style={{ color: "#E6EDF3" }}>Start</b> to mirror the phone here.
+                                            Click and type on it to control the phone.
+                                        </>
+                                    ) : (
+                                        "Connect a phone to mirror it here."
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 )}
             </div>

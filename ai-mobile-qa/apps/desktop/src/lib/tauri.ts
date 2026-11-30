@@ -117,8 +117,8 @@ export async function invokeGetScrcpyStatus(): Promise<ScrcpyStatus> {
     return invoke<ScrcpyStatus>("get_scrcpy_preview_status");
 }
 
-/** Where the embedded mirror goes: physical pixels in Tezzy's window (CSS px × devicePixelRatio). */
-export type MirrorBounds = { x: number; y: number; w: number; h: number };
+/** Where the embedded mirror goes: physical pixels in Tezzy's window (CSS px × devicePixelRatio); r = corner radius. */
+export type MirrorBounds = { x: number; y: number; w: number; h: number; r?: number };
 
 export async function invokeStartMirror(bounds: MirrorBounds): Promise<string> {
     return invoke<string>("start_mirror", { bounds });

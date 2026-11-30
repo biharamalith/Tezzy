@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod apk;
+pub mod appearance;
 pub mod ai_engine;
 pub mod appium;
 pub mod devices;

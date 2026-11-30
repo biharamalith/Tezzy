@@ -1,21 +1,22 @@
 import { useEffect, useState } from "react";
 import { LogEvent, listenLog } from "../../lib/tauri";
 
+import { T } from "../../app/theme";
 type LogLine  = LogEvent;
 type LogLevel = "all" | "info" | "warn" | "error";
 
 const MAX_LINES = 2000;
 
-const ACCENT  = "#9D7BFF";
-const SUCCESS = "#3FB950";
-const WARN    = "#E3B341";
-const ERR     = "#F85149";
-const DIM     = "#6E7681";
-const BORDER  = "#1C2333";
+const ACCENT  = T.accent;
+const SUCCESS = T.success;
+const WARN    = T.warn;
+const ERR     = T.error;
+const DIM     = T.dim;
+const BORDER  = T.border;
 
 const FILTER_OPTS: { id: LogLevel; label: string; color: string }[] = [
     { id: "all",   label: "ALL",  color: DIM     },
-    { id: "info",  label: "INFO", color: "#58A6FF" },
+    { id: "info",  label: "INFO", color: T.info },
     { id: "warn",  label: "WARN", color: WARN    },
     { id: "error", label: "ERR",  color: ERR     },
 ];
@@ -38,7 +39,7 @@ export default function TerminalLogPanel() {
     const displayed = filter === "all" ? lines : lines.filter((l) => l.level === filter);
 
     const levelColor = (level: string) =>
-        level === "error" ? ERR : level === "warn" ? WARN : "#C9D1D9";
+        level === "error" ? ERR : level === "warn" ? WARN : T.text2;
 
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -63,7 +64,7 @@ export default function TerminalLogPanel() {
                                     padding: "2px 8px", borderRadius: 4,
                                     border: `1px solid ${active ? opt.color + "55" : BORDER}`,
                                     background: active ? opt.color + "18" : "transparent",
-                                    color: active ? opt.color : "#4a5568",
+                                    color: active ? opt.color : T.ghost,
                                     fontSize: 9, fontWeight: 700,
                                     cursor: "pointer", letterSpacing: "0.4px",
                                     outline: "none",
@@ -81,17 +82,17 @@ export default function TerminalLogPanel() {
             <div style={{
                 flex: 1, overflowY: "auto",
                 fontFamily: "Consolas, 'Courier New', monospace",
-                fontSize: 11, color: "#C9D1D9",
+                fontSize: 11, color: T.text2,
                 padding: "10px 14px",
             }}>
                 {displayed.length === 0 ? (
-                    <div style={{ color: "#4a5568", fontStyle: "italic" }}>
+                    <div style={{ color: T.ghost, fontStyle: "italic" }}>
                         {lines.length === 0 ? "Waiting for events..." : "No entries match filter."}
                     </div>
                 ) : (
                     displayed.map((line, i) => (
                         <div key={`${line.ts}-${i}`} style={{ marginBottom: 5, lineHeight: 1.55 }}>
-                            <span style={{ color: "#3a4455" }}>
+                            <span style={{ color: T.borderStrong }}>
                                 {new Date(line.ts).toLocaleTimeString()}
                             </span>
                             {" "}
@@ -108,7 +109,7 @@ export default function TerminalLogPanel() {
             <div style={{
                 padding: "5px 14px",
                 borderTop: `1px solid ${BORDER}`,
-                fontSize: 9, color: "#3a4455",
+                fontSize: 9, color: T.borderStrong,
                 display: "flex", justifyContent: "space-between",
                 flexShrink: 0,
             }}>

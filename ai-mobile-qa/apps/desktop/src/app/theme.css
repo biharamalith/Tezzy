@@ -1,0 +1,103 @@
+/*
+ * Tezzy's colours. Components use them through `T` in theme.ts (var(--...)),
+ * so switching `data-theme` on <html> restyles the whole app at once.
+ */
+
+:root,
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0D1117;            /* centre area */
+    --surface: #080C12;       /* sidebars, header, status bar */
+    --sunken: #05070B;        /* wells: mirror slot, image viewers */
+    --card: #0F1420;          /* cards and panels */
+    --input: #0B0F15;         /* inputs, code, lists inside cards */
+    --border: #1C2333;
+    --border-strong: #2A3040;
+    --text: #E6EDF3;
+    --text-2: #C9D1D9;
+    --muted: #8B949E;
+    --dim: #6E7681;
+    --ghost: #4A5568;
+    --accent: #9D7BFF;
+    --accent-strong: #7B5CE5;
+    --on-accent: #FFFFFF;
+    --success: #3FB950;
+    --warn: #E3B341;
+    --error: #F85149;
+    --info: #58A6FF;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --scrollbar: #2A3040;
+    --scrollbar-hover: #3A4455;
+}
+
+[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F4F6FA;
+    --surface: #FFFFFF;
+    --sunken: #E6EAF0;
+    --card: #FFFFFF;
+    --input: #F6F8FA;
+    --border: #D8DEE6;
+    --border-strong: #C2CAD5;
+    --text: #1F2328;
+    --text-2: #31373F;
+    --muted: #57606A;
+    --dim: #6E7781;
+    --ghost: #8C959F;
+    --accent: #7048E8;
+    --accent-strong: #5B37D1;
+    --on-accent: #FFFFFF;
+    --success: #1A7F37;
+    --warn: #9A6700;
+    --error: #CF222E;
+    --info: #0969DA;
+    --shadow: 0 8px 24px rgba(31, 35, 40, 0.12);
+    --scrollbar: #C2CAD5;
+    --scrollbar-hover: #8C959F;
+}
+
+html,
+body,
+#root {
+    margin: 0;
+    height: 100%;
+    overflow: hidden; /* the layout scrolls inside its panels, never the window */
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Thin scrollbars in the theme's colours, instead of the white Windows ones. */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar) transparent;
+}
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+}

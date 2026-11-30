@@ -35,6 +35,12 @@ mod imp {
 		fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
 		fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
 		fn ShowWindow(hwnd: isize, cmd: i32) -> i32;
+		fn SetWindowRgn(hwnd: isize, region: isize, redraw: i32) -> i32;
+	}
+
+	#[link(name = "gdi32")]
+	extern "system" {
+		fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
 	}
 
 	struct Search {
@@ -83,14 +89,19 @@ mod imp {
 		Ok(())
 	}
 
-	/// Places `child` at (x, y) with size (w, h), in physical pixels of the parent's client area.
-	pub fn place(child: isize, x: i32, y: i32, w: i32, h: i32) -> Result<(), String> {
+	/// Places `child` at (x, y) with size (w, h), in physical pixels of the parent's client area,
+	/// with corners rounded to `radius` pixels (0 = square).
+	pub fn place(child: isize, x: i32, y: i32, w: i32, h: i32, radius: i32) -> Result<(), String> {
 		unsafe {
 			if IsWindow(child) == 0 {
 				return Err("the mirror window is gone".to_string());
 			}
+			let (w, h) = (w.max(1), h.max(1));
 			// On top of the webview, which is a sibling child window.
-			SetWindowPos(child, HWND_TOP, x, y, w.max(1), h.max(1), SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			SetWindowPos(child, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			// The window's shape: Windows takes ownership of the region. Null = rectangle.
+			let region = if radius > 0 { CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2) } else { 0 };
+			SetWindowRgn(child, region, 1);
 		}
 		Ok(())
 	}
@@ -116,7 +127,7 @@ mod imp_other {
 	pub fn attach(_child: isize, _parent: isize) -> Result<(), String> {
 		Err("Embedding the mirror is only supported on Windows".to_string())
 	}
-	pub fn place(_child: isize, _x: i32, _y: i32, _w: i32, _h: i32) -> Result<(), String> {
+	pub fn place(_child: isize, _x: i32, _y: i32, _w: i32, _h: i32, _radius: i32) -> Result<(), String> {
 		Err("Embedding the mirror is only supported on Windows".to_string())
 	}
 	pub fn hide(_child: isize) {}

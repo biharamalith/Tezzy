@@ -2,6 +2,7 @@ import type { ChangeEvent } from "react";
 
 import { Device } from "../../lib/tauri";
 
+import { T } from "../../app/theme";
 type DeviceSelectorProps = {
     devices: Device[];
     activeSerial: string | null;
@@ -17,15 +18,15 @@ export default function DeviceSelector({
 }: DeviceSelectorProps) {
     return (
         <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div style={{ fontSize: "14px", fontWeight: 600, color: "#E6EDF3" }}>
+            <div style={{ fontSize: "14px", fontWeight: 600, color: T.text }}>
                 Devices
             </div>
             <button
                 onClick={onRefresh}
                 style={{
-                    background: "#1F2430",
-                    border: "1px solid #30363D",
-                    color: "#E6EDF3",
+                    background: T.border,
+                    border: `1px solid ${T.borderStrong}`,
+                    color: T.text,
                     padding: "8px 12px",
                     borderRadius: "8px",
                     cursor: "pointer",
@@ -39,9 +40,9 @@ export default function DeviceSelector({
                     onSelect(event.target.value)
                 }
                 style={{
-                    background: "#0B0F15",
-                    border: "1px solid #30363D",
-                    color: "#E6EDF3",
+                    background: T.input,
+                    border: `1px solid ${T.borderStrong}`,
+                    color: T.text,
                     padding: "8px 12px",
                     borderRadius: "8px",
                 }}
@@ -56,7 +57,7 @@ export default function DeviceSelector({
                     </option>
                 ))}
             </select>
-            <div style={{ fontSize: "12px", color: "#8B949E" }}>
+            <div style={{ fontSize: "12px", color: T.muted }}>
                 {devices.length} device{devices.length === 1 ? "" : "s"} detected
             </div>
         </div>

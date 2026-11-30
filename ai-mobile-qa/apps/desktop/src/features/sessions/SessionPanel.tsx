@@ -17,7 +17,8 @@ import {
     UnlistenFn,
 } from "../../lib/tauri";
 
-const accent = "#9D7BFF";
+import { T, alpha } from "../../app/theme";
+const accent = T.accent;
 
 type Props = {
     prefillTap?: { x: number; y: number } | null;
@@ -28,9 +29,9 @@ const chip = (active: boolean): React.CSSProperties => ({
     display: "inline-flex", alignItems: "center", gap: "5px",
     padding: "3px 9px", borderRadius: "20px", fontSize: "10px", fontWeight: 600,
     letterSpacing: "0.3px", userSelect: "none",
-    background: active ? "rgba(63,185,80,0.1)" : "rgba(139,148,158,0.08)",
-    border: `1px solid ${active ? "rgba(63,185,80,0.25)" : "#1e2530"}`,
-    color: active ? "#3FB950" : "#6E7681",
+    background: active ? alpha(T.success, 0.1) : alpha(T.muted, 0.08),
+    border: `1px solid ${active ? alpha(T.success, 0.25) : T.border}`,
+    color: active ? T.success : T.dim,
 });
 
 const dot = (color: string, glow = false): React.CSSProperties => ({
@@ -42,7 +43,7 @@ const dot = (color: string, glow = false): React.CSSProperties => ({
 
 const sectionLabel: React.CSSProperties = {
     fontSize: "11px", fontWeight: 700, letterSpacing: "0.6px",
-    textTransform: "uppercase", color: "#4a5568",
+    textTransform: "uppercase", color: T.ghost,
     marginBottom: "10px", display: "block",
 };
 
@@ -108,40 +109,40 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
     };
 
     const serverColor =
-        appiumStatus === "running"  ? "#3FB950" :
-        appiumStatus === "error"    ? "#F85149" :
-        appiumStatus === "starting" ? "#E3B341" : "#4a5568";
+        appiumStatus === "running"  ? T.success :
+        appiumStatus === "error"    ? T.error :
+        appiumStatus === "starting" ? T.warn : T.ghost;
 
     const chipStyle: React.CSSProperties = {
         display: "inline-flex", alignItems: "center", gap: "5px",
         padding: "3px 9px", borderRadius: "20px", fontSize: "10px", fontWeight: 600,
         letterSpacing: "0.3px", userSelect: "none",
-        background: appiumRunning ? "rgba(63,185,80,0.1)" : "rgba(139,148,158,0.08)",
-        border: `1px solid ${appiumRunning ? "rgba(63,185,80,0.25)" : "#1e2530"}`,
-        color: appiumRunning ? "#3FB950" : "#6E7681",
+        background: appiumRunning ? alpha(T.success, 0.1) : alpha(T.muted, 0.08),
+        border: `1px solid ${appiumRunning ? alpha(T.success, 0.25) : T.border}`,
+        color: appiumRunning ? T.success : T.dim,
     };
 
     const sectionLabel: React.CSSProperties = {
         fontSize: "10px", fontWeight: 700, letterSpacing: "0.7px",
-        textTransform: "uppercase", color: "#4a5568",
+        textTransform: "uppercase", color: T.ghost,
         marginBottom: "10px", display: "block",
     };
 
     const cardStyle: React.CSSProperties = {
-        background: "#090D14", border: "1px solid #1C2333",
+        background: T.surface, border: `1px solid ${T.border}`,
         borderRadius: "12px", padding: "14px 16px", marginBottom: "10px",
     };
 
     const inputStyle: React.CSSProperties = {
-        background: "#060A10", border: "1px solid #1C2333",
-        color: "#C9D1D9", padding: "8px 10px", borderRadius: "8px",
+        background: T.surface, border: `1px solid ${T.border}`,
+        color: T.text2, padding: "8px 10px", borderRadius: "8px",
         fontSize: "12px", outline: "none",
     };
 
     const ghostBtn = (disabled = false): React.CSSProperties => ({
-        background: disabled ? "transparent" : "#0F1520",
-        border: "1px solid #1e2530",
-        color: disabled ? "#2a3040" : "#8B949E",
+        background: disabled ? "transparent" : T.card,
+        border: `1px solid ${T.border}`,
+        color: disabled ? T.borderStrong : T.muted,
         padding: "7px 0", borderRadius: "8px",
         fontSize: "11px", fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer",
         flex: 1, letterSpacing: "0.2px",
@@ -155,14 +156,14 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                 <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
                     <div style={{
                         width: 30, height: 30, borderRadius: "8px",
-                        background: "rgba(157,123,255,0.1)",
+                        background: alpha(T.accent, 0.1),
                         display: "flex", alignItems: "center", justifyContent: "center",
                     }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>
                         </svg>
                     </div>
-                    <span style={{ fontSize: "14px", fontWeight: 700, color: "#E6EDF3", letterSpacing: "-0.2px" }}>Automation</span>
+                    <span style={{ fontSize: "14px", fontWeight: 700, color: T.text, letterSpacing: "-0.2px" }}>Automation</span>
                 </div>
                 <div style={chipStyle}>
                     <span style={{ width: 6, height: 6, borderRadius: "50%", display: "inline-block", background: serverColor, boxShadow: appiumRunning ? `0 0 6px ${serverColor}` : "none" }} />
@@ -178,22 +179,22 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                     <div style={{
                         display: "flex", alignItems: "center", gap: "8px",
                         padding: "8px 10px", borderRadius: "8px", marginBottom: "10px",
-                        background: "rgba(63,185,80,0.05)", border: "1px solid rgba(63,185,80,0.12)",
+                        background: alpha(T.success, 0.05), border: `1px solid ${alpha(T.success, 0.12)}`,
                     }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#3FB950" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={T.success} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M5 12.55a11 11 0 0114.08 0"/><path d="M1.42 9a16 16 0 0121.16 0"/>
                             <path d="M8.53 16.11a6 6 0 016.95 0"/><line x1="12" y1="20" x2="12.01" y2="20" strokeWidth="3"/>
                         </svg>
-                        <span style={{ fontSize: "11px", color: "#3FB950", fontWeight: 600 }}>127.0.0.1:4723</span>
-                        <span style={{ marginLeft: "auto", fontSize: "10px", color: "#4a5568" }}>WebDriver Ready</span>
+                        <span style={{ fontSize: "11px", color: T.success, fontWeight: 600 }}>127.0.0.1:4723</span>
+                        <span style={{ marginLeft: "auto", fontSize: "10px", color: T.ghost }}>WebDriver Ready</span>
                     </div>
                 )}
 
                 {appiumStatus === "error" && appiumMessage && (
                     <div style={{
                         padding: "9px 11px", borderRadius: "8px", marginBottom: "10px",
-                        background: "rgba(248,81,73,0.07)", border: "1px solid rgba(248,81,73,0.2)",
-                        fontSize: "11px", color: "#F85149", lineHeight: 1.6, whiteSpace: "pre-wrap",
+                        background: alpha(T.error, 0.07), border: `1px solid ${alpha(T.error, 0.2)}`,
+                        fontSize: "11px", color: T.error, lineHeight: 1.6, whiteSpace: "pre-wrap",
                     }}>
                         {appiumMessage}
                     </div>
@@ -207,10 +208,10 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                             width: "100%", border: "none", borderRadius: "9px",
                             padding: "10px 0", fontWeight: 700, fontSize: "12px",
                             cursor: loading ? "not-allowed" : "pointer", letterSpacing: "0.3px",
-                            background: appiumStatus === "starting" ? "rgba(227,179,65,0.12)" : `linear-gradient(135deg, ${accent}, #7B5CE5)`,
-                            color: appiumStatus === "starting" ? "#E3B341" : "#fff",
+                            background: appiumStatus === "starting" ? alpha(T.warn, 0.12) : `linear-gradient(135deg, ${accent}, ${T.accentStrong})`,
+                            color: appiumStatus === "starting" ? T.warn : T.onAccent,
                             opacity: loading ? 0.6 : 1,
-                            boxShadow: appiumStatus !== "starting" && !loading ? "0 3px 12px rgba(157,123,255,0.25)" : "none",
+                            boxShadow: appiumStatus !== "starting" && !loading ? `0 3px 12px ${alpha(T.accent, 0.25)}` : "none",
                         }}
                     >
                         {appiumStatus === "starting" ? "Starting..." : "▶︎  Start Server"}
@@ -220,10 +221,10 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                         onClick={() => run(invokeStopAppium)}
                         disabled={loading}
                         style={{
-                            width: "100%", border: "1px solid rgba(248,81,73,0.25)", borderRadius: "9px",
+                            width: "100%", border: `1px solid ${alpha(T.error, 0.25)}`, borderRadius: "9px",
                             padding: "10px 0", fontWeight: 700, fontSize: "12px",
                             cursor: loading ? "not-allowed" : "pointer", letterSpacing: "0.3px",
-                            background: "rgba(248,81,73,0.08)", color: "#F85149", opacity: loading ? 0.6 : 1,
+                            background: alpha(T.error, 0.08), color: T.error, opacity: loading ? 0.6 : 1,
                         }}
                     >
                         ■︎  Stop Server
@@ -236,7 +237,7 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
                     <span style={{ ...sectionLabel, marginBottom: 0 }}>Session</span>
                     {sessionId && (
-                        <span style={{ fontSize: "10px", color: "#4a5568", fontFamily: "monospace" }}>
+                        <span style={{ fontSize: "10px", color: T.ghost, fontFamily: "monospace" }}>
                             {sessionId.substring(0, 12)}...
                         </span>
                     )}
@@ -245,8 +246,8 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                 {sessionError && (
                     <div style={{
                         padding: "9px 11px", borderRadius: "8px", marginBottom: "10px",
-                        background: "rgba(248,81,73,0.07)", border: "1px solid rgba(248,81,73,0.2)",
-                        fontSize: "11px", color: "#F85149", lineHeight: 1.6, whiteSpace: "pre-wrap",
+                        background: alpha(T.error, 0.07), border: `1px solid ${alpha(T.error, 0.2)}`,
+                        fontSize: "11px", color: T.error, lineHeight: 1.6, whiteSpace: "pre-wrap",
                         wordBreak: "break-word",
                     }}>
                         {sessionError}
@@ -260,9 +261,9 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                         style={{
                             width: "100%", borderRadius: "9px", padding: "10px 0",
                             fontWeight: 700, fontSize: "12px", letterSpacing: "0.3px",
-                            border: `1px solid ${appiumRunning ? "#252d3d" : "#141920"}`,
-                            background: appiumRunning ? "#0F1520" : "transparent",
-                            color: appiumRunning ? "#C9D1D9" : "#2a3040",
+                            border: `1px solid ${appiumRunning ? T.border : T.card}`,
+                            background: appiumRunning ? T.card : "transparent",
+                            color: appiumRunning ? T.text2 : T.borderStrong,
                             cursor: (appiumRunning && sessionStatus !== "creating") ? "pointer" : "not-allowed",
                             opacity: loading ? 0.6 : 1,
                         }}
@@ -273,11 +274,11 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         <div style={{
                             flex: 1, padding: "8px 10px", borderRadius: "8px",
-                            background: "rgba(63,185,80,0.05)", border: "1px solid rgba(63,185,80,0.12)",
+                            background: alpha(T.success, 0.05), border: `1px solid ${alpha(T.success, 0.12)}`,
                             display: "flex", alignItems: "center", gap: "8px",
                         }}>
-                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#3FB950", display: "inline-block", boxShadow: "0 0 6px #3FB950" }} />
-                            <span style={{ fontSize: "11px", color: "#3FB950", fontWeight: 600 }}>Session active</span>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", background: T.success, display: "inline-block", boxShadow: `0 0 6px ${T.success}` }} />
+                            <span style={{ fontSize: "11px", color: T.success, fontWeight: 600 }}>Session active</span>
                         </div>
                         <button
                             onClick={() => {
@@ -286,8 +287,8 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                             }}
                             disabled={loading}
                             style={{
-                                border: "1px solid rgba(248,81,73,0.2)", background: "rgba(248,81,73,0.07)",
-                                color: "#F85149", borderRadius: "8px", padding: "8px 14px",
+                                border: `1px solid ${alpha(T.error, 0.2)}`, background: alpha(T.error, 0.07),
+                                color: T.error, borderRadius: "8px", padding: "8px 14px",
                                 fontSize: "11px", fontWeight: 600, cursor: "pointer",
                             }}
                         >
@@ -306,7 +307,7 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                     <div style={{ display: "flex", gap: "6px", marginBottom: "8px", alignItems: "stretch" }}>
                         <div style={{
                             flex: 1, display: "flex", alignItems: "center",
-                            background: "#020407", border: `1px solid ${tapX && tapY ? accent + "44" : "#1e2530"}`,
+                            background: T.sunken, border: `1px solid ${tapX && tapY ? accent + "44" : T.border}`,
                             borderRadius: "8px", padding: "0 10px", gap: "6px", minWidth: 0,
                         }}>
                             {tapX && tapY ? (
@@ -316,11 +317,11 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                                     </span>
                                     <button
                                         onClick={() => { setTapX(""); setTapY(""); }}
-                                        style={{ marginLeft: "auto", background: "none", border: "none", color: "#4a5568", fontSize: "13px", cursor: "pointer", lineHeight: 1, padding: 0 }}
+                                        style={{ marginLeft: "auto", background: "none", border: "none", color: T.ghost, fontSize: "13px", cursor: "pointer", lineHeight: 1, padding: 0 }}
                                     >×</button>
                                 </>
                             ) : (
-                                <span style={{ fontSize: "10px", color: "#3a4455", fontStyle: "italic" }}>
+                                <span style={{ fontSize: "10px", color: T.borderStrong, fontStyle: "italic" }}>
                                     Pick from screenshot or inspector →
                                 </span>
                             )}
@@ -330,12 +331,12 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                             disabled={!tapX || !tapY}
                             style={{
                                 padding: "0 18px",
-                                background: tapX && tapY ? `linear-gradient(135deg, ${accent}, #7B5CE5)` : "#0D1117",
-                                border: `1px solid ${tapX && tapY ? "transparent" : "#1e2530"}`,
-                                color: tapX && tapY ? "#fff" : "#2a3040",
+                                background: tapX && tapY ? `linear-gradient(135deg, ${accent}, ${T.accentStrong})` : T.bg,
+                                border: `1px solid ${tapX && tapY ? "transparent" : T.border}`,
+                                color: tapX && tapY ? T.onAccent : T.borderStrong,
                                 borderRadius: "8px", fontSize: "11px", fontWeight: 700,
                                 cursor: tapX && tapY ? "pointer" : "not-allowed",
-                                boxShadow: tapX && tapY ? "0 2px 10px rgba(157,123,255,0.3)" : "none",
+                                boxShadow: tapX && tapY ? `0 2px 10px ${alpha(T.accent, 0.3)}` : "none",
                                 transition: "all 0.15s", whiteSpace: "nowrap",
                             }}
                         >
@@ -374,10 +375,10 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                     <button
                         onClick={() => run(() => invokeActionScreenshot())}
                         style={{
-                            width: "100%", border: "1px solid rgba(157,123,255,0.2)",
+                            width: "100%", border: `1px solid ${alpha(T.accent, 0.2)}`,
                             borderRadius: "9px", padding: "10px 0",
                             fontWeight: 700, fontSize: "12px", cursor: "pointer",
-                            background: "rgba(157,123,255,0.08)", color: accent,
+                            background: alpha(T.accent, 0.08), color: accent,
                             letterSpacing: "0.3px",
                         }}
                     >
