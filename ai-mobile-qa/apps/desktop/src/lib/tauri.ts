@@ -356,7 +356,7 @@ export type AgentTurnEvent = {
     step: number;
     max_actions: number;
     actions_taken: number;
-    status: "observing" | "action" | "done" | "error";
+    status: "observing" | "action" | "reconnecting" | "done" | "error";
     action?: string | null;
     thought?: string | null;
     screen_id?: string | null;

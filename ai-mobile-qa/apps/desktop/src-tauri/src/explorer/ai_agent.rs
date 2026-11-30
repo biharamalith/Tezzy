@@ -8,19 +8,22 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use crate::commands::ai_engine::post_json_with_start;
+use crate::commands::appium::recover_session;
+use crate::drivers::adb;
 use crate::core::events::{emit_log, emit_screenshot_taken, LogLevel};
 use crate::core::storage::{get_active_device, get_active_session};
 use crate::drivers::ai_engine_server::ensure_ai_engine_running;
 use crate::drivers::appium_client;
+use crate::drivers::appium_server::ensure_appium_running;
 use crate::drivers::device_signals;
-use crate::drivers::uihierarchy::{dump_hierarchy, get_screen_size, parse_elements, UiElement};
+use crate::drivers::uihierarchy::{get_screen_size, parse_elements, UiElement};
 
 const AGENT_TURN_EVENT: &str = "tezzy:agent_turn";
 const DEFAULT_MAX_ACTIONS: u32 = 30;
@@ -29,6 +32,13 @@ const DEFAULT_STEP_DELAY_MS: u64 = 1200;
 /// Steps beyond the action budget, for turns where the agent only waits or reports.
 const EXTRA_STEPS: u32 = 10;
 const ENTER_KEYCODE: u32 = 66;
+/// Times one run may lose the phone and get it back before it gives up.
+const MAX_RECONNECTS: u32 = 3;
+/// How long to wait for the phone to come back after each drop.
+const RECONNECT_WAIT: Duration = Duration::from_secs(90);
+/// Told to the agent after a reconnect, as the result of its last action.
+const RECONNECTED_NOTE: &str = "The connection to the phone dropped and was restored. \
+	Your last action may or may not have happened: look at this screen before acting.";
 
 static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -65,7 +75,7 @@ pub struct AgentTurnEvent {
 	pub step: u32,
 	pub max_actions: u32,
 	pub actions_taken: u32,
-	/// "observing" | "action" | "done" | "error"
+	/// "observing" | "action" | "reconnecting" | "done" | "error"
 	pub status: String,
 	pub action: Option<String>,
 	pub thought: Option<String>,
@@ -121,20 +131,116 @@ fn emit_turn(app: &AppHandle, ev: AgentTurnEvent) {
 	let _ = app.emit_all(AGENT_TURN_EVENT, ev);
 }
 
-/// The UI tree through Appium (fast), or adb's uiautomator dump when Appium returns nothing.
-async fn observe_elements(app: &AppHandle, session_id: &str, serial: &str) -> Vec<UiElement> {
+/// The UI tree through Appium. An empty list is a real answer: apps without
+/// accessibility labels (Flutter, games, canvases) have none, and the agent then
+/// taps by pixel from the screenshot. There is no adb `uiautomator dump` fallback:
+/// it would take over UiAutomation and kill the session (see `dump_hierarchy`).
+async fn observe_elements(app: &AppHandle, session_id: &str) -> Vec<UiElement> {
 	match appium_client::get_page_source(session_id, None).await {
-		Ok(xml) => {
-			let parsed = parse_elements(&xml);
-			if !parsed.is_empty() {
-				return parsed;
-			}
-		}
+		Ok(xml) => parse_elements(&xml),
 		Err(e) => {
-			emit_log(app, LogLevel::Debug, format!("[agent] page source failed, using adb dump: {}", e)).ok();
+			emit_log(app, LogLevel::Debug, format!("[agent] page source failed: {}", truncate(&e, 200))).ok();
+			Vec::new()
 		}
 	}
-	dump_hierarchy(app, serial).await.unwrap_or_default()
+}
+
+/// The phone's adb state ("device", "offline", "unauthorized"), or None when it is not listed.
+async fn device_state(serial: &str) -> Option<String> {
+	adb::list_devices()
+		.await
+		.ok()?
+		.into_iter()
+		.find(|d| d.serial == serial)
+		.map(|d| d.state)
+}
+
+/// After the Appium session is lost: waits for the phone to be back on adb (a loose
+/// cable or a USB reset drops it for a few seconds), then opens a new session on it.
+/// Returns the new session id.
+async fn reconnect(app: &AppHandle, serial: &str) -> Result<String, String> {
+	emit_log(
+		app,
+		LogLevel::Warn,
+		format!(
+			"[agent] Lost the phone. Waiting up to {}s for it to come back (check the USB cable)...",
+			RECONNECT_WAIT.as_secs()
+		),
+	)
+	.ok();
+
+	// The Appium server itself may be gone too (e.g. Tezzy restarted).
+	ensure_appium_running(app).await?;
+
+	let deadline = Instant::now() + RECONNECT_WAIT;
+	let mut last_state = String::new();
+	loop {
+		if STOP_REQUESTED.load(Ordering::Relaxed) {
+			return Err("stopped while waiting for the phone".to_string());
+		}
+		let state = device_state(serial).await.unwrap_or_else(|| "disconnected".to_string());
+		if state == "device" {
+			break;
+		}
+		if state != last_state {
+			let hint = match state.as_str() {
+				"unauthorized" => " Accept the \"Allow USB debugging\" prompt on the phone.",
+				"offline" => " adb sees the phone but cannot talk to it.",
+				_ => "",
+			};
+			emit_log(app, LogLevel::Warn, format!("[agent] Phone is {}.{}", state, hint)).ok();
+			last_state = state;
+		}
+		if Instant::now() >= deadline {
+			return Err(format!(
+				"the phone did not come back within {}s (last state: {})",
+				RECONNECT_WAIT.as_secs(),
+				last_state
+			));
+		}
+		tokio::time::sleep(Duration::from_secs(2)).await;
+	}
+
+	// Let adbd settle before Appium reinstalls and starts its server.
+	tokio::time::sleep(Duration::from_secs(2)).await;
+	let mut last_err = String::new();
+	for attempt in 1..=3 {
+		match recover_session(app, serial).await {
+			Ok(session) => {
+				emit_log(app, LogLevel::Info, "[agent] Phone reconnected, new Appium session open. Continuing.").ok();
+				return Ok(session.session_id);
+			}
+			Err(e) => {
+				emit_log(
+					app,
+					LogLevel::Warn,
+					format!("[agent] New session attempt {}/3 failed: {}", attempt, truncate(&e, 200)),
+				)
+				.ok();
+				last_err = e;
+				tokio::time::sleep(Duration::from_secs(3)).await;
+			}
+		}
+	}
+	Err(format!("the phone came back but no Appium session could be opened: {}", truncate(&last_err, 200)))
+}
+
+/// `reconnect`, at most MAX_RECONNECTS times per run.
+async fn reconnect_during_run(app: &AppHandle, serial: &str, reconnects: &mut u32) -> Result<String, String> {
+	if *reconnects >= MAX_RECONNECTS {
+		return Err(format!(
+			"the phone already dropped {} times in this run, so the run stopped. Check the USB cable or use wireless debugging.",
+			MAX_RECONNECTS
+		));
+	}
+	*reconnects += 1;
+	emit_log(
+		app,
+		LogLevel::Warn,
+		format!("[agent] Reconnect {}/{}", *reconnects, MAX_RECONNECTS),
+	)
+	.ok();
+	reconnect(app, serial).await
 }
 
 /// One retry on a transient failure. An unknown run (engine restarted) is not retried.
@@ -214,12 +320,13 @@ pub async fn run_ai_agent(
 
 	// ── Pre-flight ────────────────────────────────────────────────────────
 	let serial = get_active_device().ok_or_else(|| "No active device selected".to_string())?;
-	let session = get_active_session().ok_or_else(|| {
-		"No Appium session active. Open the Automation tab and create a session first.".to_string()
-	})?;
-	if !appium_client::is_session_alive(&session.session_id, None).await {
-		return Err("The Appium session is no longer active. Create a new session first.".to_string());
-	}
+	let mut session_id = match get_active_session() {
+		Some(s) if appium_client::is_session_alive(&s.session_id, None).await => s.session_id,
+		// No session yet, or it died since (e.g. the cable dropped): open one.
+		_ => reconnect(app, &serial)
+			.await
+			.map_err(|e| format!("No usable Appium session: {}. Open the Automation tab and create one.", e))?,
+	};
 	ensure_ai_engine_running(app).await?;
 
 	let max_actions = opts.max_actions.unwrap_or(DEFAULT_MAX_ACTIONS).clamp(1, MAX_ACTIONS_LIMIT);
@@ -275,6 +382,7 @@ pub async fn run_ai_agent(
 	let mut last_result: Option<String> = None;
 	let mut end_reason = "budget".to_string();
 	let mut error: Option<String> = None;
+	let mut reconnects: u32 = 0;
 
 	while step < max_actions + EXTRA_STEPS {
 		if STOP_REQUESTED.load(Ordering::Relaxed) {
@@ -286,13 +394,27 @@ pub async fn run_ai_agent(
 		// Observe.
 		let shot = run_dir.join(format!("{:02}.png", step));
 		let (shot_path, shot_b64) =
-			match appium_client::screenshot_with_b64(app, &session.session_id, &shot, None).await {
+			match appium_client::screenshot_with_b64(app, &session_id, &shot, None).await {
 				Ok((path, b64)) => (Some(path), Some(b64)),
 				Err(e) => {
-					if !appium_client::is_session_alive(&session.session_id, None).await {
-						end_reason = "session_lost".to_string();
-						error = Some(format!("Appium session lost: {}", truncate(&e, 200)));
-						break;
+					if !appium_client::is_session_alive(&session_id, None).await {
+						emit_turn(app, AgentTurnEvent {
+							run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
+							action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None,
+						});
+						match reconnect_during_run(app, &serial, &mut reconnects).await {
+							Ok(id) => {
+								session_id = id;
+								last_result = Some(RECONNECTED_NOTE.to_string());
+								step -= 1; // this step's screenshot is taken again
+								continue;
+							}
+							Err(why) => {
+								end_reason = "session_lost".to_string();
+								error = Some(format!("Appium session lost ({}); {}", truncate(&e, 160), why));
+								break;
+							}
+						}
 					}
 					emit_log(app, LogLevel::Warn, format!("[agent] screenshot failed: {}", truncate(&e, 200))).ok();
 					(None, None)
@@ -301,7 +423,7 @@ pub async fn run_ai_agent(
 		if let Some(p) = &shot_path {
 			emit_screenshot_taken(app, p).ok();
 		}
-		let elements = observe_elements(app, &session.session_id, &serial).await;
+		let elements = observe_elements(app, &session_id).await;
 		let crash_log = device_signals::read_crash_log(&serial).await;
 		if !crash_log.is_empty() {
 			emit_log(app, LogLevel::Warn, format!("[agent] {} crash log line(s) at step {}", crash_log.len(), step)).ok();
@@ -364,13 +486,25 @@ pub async fn run_ai_agent(
 			action: Some(label), thought, screen_id, new_screen, findings_count, screenshot: shot_path,
 		});
 
-		let result = execute(app, &session.session_id, &serial, &action).await;
+		let mut result = execute(app, &session_id, &serial, &action).await;
 		if result != "ok" {
 			emit_log(app, LogLevel::Warn, format!("[agent] action {}", result)).ok();
-			if !appium_client::is_session_alive(&session.session_id, None).await {
-				end_reason = "session_lost".to_string();
-				error = Some("Appium session lost after an action (the app may have crashed).".to_string());
-				break;
+			if !appium_client::is_session_alive(&session_id, None).await {
+				emit_turn(app, AgentTurnEvent {
+					run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
+					action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None,
+				});
+				match reconnect_during_run(app, &serial, &mut reconnects).await {
+					Ok(id) => {
+						session_id = id;
+						result = RECONNECTED_NOTE.to_string();
+					}
+					Err(why) => {
+						end_reason = "session_lost".to_string();
+						error = Some(format!("Appium session lost after an action; {}", why));
+						break;
+					}
+				}
 			}
 		}
 		last_result = Some(result);

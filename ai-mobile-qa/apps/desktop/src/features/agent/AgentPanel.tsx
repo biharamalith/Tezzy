@@ -217,7 +217,9 @@ export default function AgentPanel() {
                         <span>Actions <b style={{ color: TEXT }}>{live?.actions_taken ?? 0}/{live?.max_actions ?? form.maxActions}</b></span>
                         <span>Screen <b style={{ color: TEXT }}>{live?.screen_id ?? "-"}</b></span>
                         <span>Issues <b style={{ color: (live?.findings_count ?? 0) > 0 ? WARN : TEXT }}>{live?.findings_count ?? 0}</b></span>
-                        {running && <span style={{ color: ACCENT }}>{live?.status === "observing" ? "looking at the screen..." : "acting..."}</span>}
+                        {running && (live?.status === "reconnecting"
+                            ? <span style={{ color: WARN }}>phone disconnected, reconnecting...</span>
+                            : <span style={{ color: ACCENT }}>{live?.status === "observing" ? "looking at the screen..." : "acting..."}</span>)}
                     </div>
                     <div style={{ height: 4, background: BORDER, borderRadius: 2, overflow: "hidden" }}>
                         <div style={{ width: `${progress}%`, height: "100%", background: ACCENT, transition: "width .3s" }} />

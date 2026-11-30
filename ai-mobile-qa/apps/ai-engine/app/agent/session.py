@@ -221,7 +221,12 @@ class AgentSession:
 		assistant: Dict[str, Any] = {"role": "assistant", "content": content}
 		if calls:
 			assistant["tool_calls"] = [
-				{"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c.get("arguments") or "{}"}}
+				{
+					"id": c["id"], "type": "function",
+					"function": {"name": c["name"], "arguments": c.get("arguments") or "{}"},
+					# Gemini's thought signature, kept so the next turn is accepted.
+					**({"extra_content": c["extra_content"]} if c.get("extra_content") else {}),
+				}
 				for c in calls
 			]
 		self.messages.append(assistant)
@@ -256,6 +261,8 @@ class AgentSession:
 				if not device_allowed or chosen is not None or self.final is not None:
 					self._tool_result(c["id"], "Skipped: one device action per turn. Look at the next screen first.")
 					continue
+				if name == "tap_xy" and msg.get("coords") == "grid1000":
+					args = self._grid_to_pixels(args)
 				action, error = self._to_action(name, args)
 				if error:
 					self._tool_result(c["id"], f"Error: {error}")
@@ -295,6 +302,21 @@ class AgentSession:
 		)
 		self.findings.append(finding)
 		return f"Recorded as issue #{finding.id}. Keep testing."
+
+	def _grid_to_pixels(self, a: Dict[str, Any]) -> Dict[str, Any]:
+		"""tap_xy from a model that answers on a 0-1000 grid (Gemini), in device pixels.
+
+		A value above 1000 can only be a pixel, so such a pair is left as it is.
+		"""
+		x, y = a.get("x"), a.get("y")
+		if not all(isinstance(v, (int, float)) and 0 <= v <= 1000 for v in (x, y)):
+			return a
+		w, h = self.cfg.screen_width, self.cfg.screen_height
+		return {
+			**a,
+			"x": min(w - 1, round(x * w / 1000)),
+			"y": min(h - 1, round(y * h / 1000)),
+		}
 
 	def _to_action(self, name: str, a: Dict[str, Any]):
 		w, h = self.cfg.screen_width, self.cfg.screen_height

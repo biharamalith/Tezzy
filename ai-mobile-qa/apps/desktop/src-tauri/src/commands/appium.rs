@@ -17,7 +17,8 @@ fn is_invalid_session_error(err: &str) -> bool {
 		|| lower.contains("nosuchdrivererror")
 }
 
-async fn recover_session(app: &AppHandle, serial: &str) -> Result<ActiveSession, String> {
+/// Opens a new Appium session on `serial` and makes it the active one.
+pub(crate) async fn recover_session(app: &AppHandle, serial: &str) -> Result<ActiveSession, String> {
 	emit_log(
 		app,
 		LogLevel::Warn,

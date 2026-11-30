@@ -140,6 +140,37 @@ pub async fn start_appium_server(app: &AppHandle, port: Option<u16>) -> Result<S
     Ok(format!("Appium starting on 127.0.0.1:{}", port))
 }
 
+/// Makes sure an Appium server answers on the default port, starting one if needed.
+/// A handle left from a server that has since exited (or one started by an
+/// earlier Tezzy process) is cleared first.
+pub async fn ensure_appium_running(app: &AppHandle) -> Result<(), String> {
+    if health_check(DEFAULT_APPIUM_PORT).await.is_ok() {
+        return Ok(());
+    }
+    {
+        let mut guard = server_store().lock().unwrap();
+        if let Some(handle) = guard.as_mut() {
+            if !matches!(handle.child.try_wait(), Ok(None)) {
+                *guard = None; // the process has exited
+            }
+        }
+    }
+    emit_log(app, LogLevel::Info, "[appium] Server not running; starting it").ok();
+    match start_appium_server(app, None).await {
+        Ok(_) => {}
+        // Our process is alive but not answering yet: give it the same 20s.
+        Err(e) if e.contains("already running") => {}
+        Err(e) => return Err(e),
+    }
+    for _ in 0..20 {
+        if health_check(DEFAULT_APPIUM_PORT).await.is_ok() {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    Err("Appium did not start within 20s".to_string())
+}
+
 pub fn stop_appium_server(app: &AppHandle) -> Result<String, String> {
     let mut guard = server_store().lock().unwrap();
     match guard.take() {

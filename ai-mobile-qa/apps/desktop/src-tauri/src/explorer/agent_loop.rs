@@ -12,7 +12,7 @@ use crate::core::storage::{
 	clear_smoke_stop, get_active_device, get_active_session, is_smoke_stop_requested,
 };
 use crate::drivers::appium_client;
-use crate::drivers::uihierarchy::{dump_hierarchy, get_screen_size, parse_elements};
+use crate::drivers::uihierarchy::{get_screen_size, parse_elements};
 use crate::explorer::policies::{elem_key, select_candidate};
 use crate::explorer::scoring::screen_hash;
 
@@ -153,18 +153,9 @@ pub async fn run_smoke_check(
 		// get_page_source directly — no adb round-trip, typically < 2 seconds.
 		let elements = match appium_client::get_page_source(&session.session_id, None).await {
 			Ok(xml) => {
-				let parsed = parse_elements(&xml);
-				if parsed.is_empty() {
-					emit_log(
-						app,
-						LogLevel::Debug,
-						"[smoke] Appium source parsed to 0 elements, falling back to adb dump",
-					)
-					.ok();
-					dump_hierarchy(app, &serial).await.unwrap_or_default()
-				} else {
-					parsed
-				}
+				// No adb dump fallback on an empty list: it would kill the
+				// session (see `dump_hierarchy`).
+				parse_elements(&xml)
 			}
 			Err(e) => {
 				// A failed dump after a tap is a strong crash signal.
@@ -426,21 +417,9 @@ pub async fn run_smoke_check(
 
 		// — 8. Re-read hierarchy and compare hash ————————————————————————
 		let post_elements = match appium_client::get_page_source(&session.session_id, None).await {
-			Ok(xml) => {
-				let parsed = parse_elements(&xml);
-				if parsed.is_empty() {
-					emit_log(
-						app,
-						LogLevel::Debug,
-						"[smoke] Post-tap Appium source parsed to 0 elements, falling back to adb dump",
-					)
-					.ok();
-					dump_hierarchy(app, &serial).await.unwrap_or_default()
-				} else {
-					parsed
-				}
-			}
-			Err(_) => dump_hierarchy(app, &serial).await.unwrap_or_default(),
+			// No adb dump fallback: it would kill the session (see `dump_hierarchy`).
+			Ok(xml) => parse_elements(&xml),
+			Err(_) => Vec::new(),
 		};
 		let post_hash = screen_hash(&post_elements);
 

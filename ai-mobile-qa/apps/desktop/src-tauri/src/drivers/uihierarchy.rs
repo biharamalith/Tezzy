@@ -50,6 +50,12 @@ pub struct UiElement {
     pub depth: usize,
 }
 
+/// The UI tree through `adb shell uiautomator dump`.
+///
+/// Never call this while an Appium session is alive: Android allows one UiAutomation
+/// connection at a time, so the dump takes it over and kills Appium's UiAutomator2
+/// server, and the session's next command fails. With a live session, use Appium's
+/// page source, even when it parses to no elements (Flutter, games, canvases).
 pub async fn dump_hierarchy(app: &AppHandle, serial: &str) -> Result<Vec<UiElement>, String> {
     if !is_valid_serial(serial) {
         return Err(format!("Invalid device serial: {}", serial));

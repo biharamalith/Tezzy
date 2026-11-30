@@ -66,12 +66,11 @@ async fn get_ui_hierarchy_inner(app: AppHandle) -> Result<Vec<UiElement>, String
                     return Ok(elements);
                 }
                 Err(e) => {
-                    emit_log(
-                        &app,
-                        LogLevel::Warn,
-                        format!("[inspector] Appium get_page_source failed ({}), falling back to ADB", e),
-                    )
-                    .ok();
+                    // No ADB fallback here: `uiautomator dump` would take over
+                    // UiAutomation and kill this live session.
+                    let msg = format!("Appium could not read the screen ({}). Try again.", e);
+                    emit_log(&app, LogLevel::Warn, format!("[inspector] {}", msg)).ok();
+                    return Err(msg);
                 }
             }
         } else {
