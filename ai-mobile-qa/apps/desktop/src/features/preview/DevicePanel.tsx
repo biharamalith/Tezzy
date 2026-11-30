@@ -1,8 +1,10 @@
-import { DragEvent, useEffect, useState } from "react";
+import { DragEvent, useState } from "react";
 import { open } from "@tauri-apps/api/dialog";
 
-import { Device, invokeGetDeviceScreenSize, invokeInstallAndLaunchApk, ScreenSize } from "../../lib/tauri";
+import { Device, invokeInstallAndLaunchApk } from "../../lib/tauri";
 import { T, alpha } from "../../app/theme";
+import PhoneProfileSelect, { useScreenProfile } from "./PhoneProfileSelect";
+import { dpSize, findProfile } from "./phoneProfiles";
 
 type Install = { state: "idle" } | { state: "busy"; name: string } | { state: "done" | "error"; text: string };
 
@@ -28,15 +30,10 @@ function UploadIcon({ color, size = 28 }: { color: string; size?: number }) {
  * Mirroring lives in the right panel.
  */
 export default function DevicePanel({ device }: { device: Device | null }) {
-    const [screen, setScreen] = useState<ScreenSize | null>(null);
     const [dragging, setDragging] = useState(false);
     const [install, setInstall] = useState<Install>({ state: "idle" });
-
-    useEffect(() => {
-        setScreen(null);
-        if (!device) return;
-        invokeGetDeviceScreenSize().then(setScreen).catch(() => setScreen(null));
-    }, [device?.serial]);
+    const profile = useScreenProfile(device?.serial ?? null);
+    const imitated = profile?.overridden ? findProfile(profile.width, profile.height, profile.density) : undefined;
 
     async function installApk(path: string) {
         const name = path.split(/[/\\]/).pop() ?? path;
@@ -108,11 +105,53 @@ export default function DevicePanel({ device }: { device: Device | null }) {
                     <div>
                         <Row label="Serial" value={device.serial} />
                         {device.product && <Row label="Product" value={device.product} />}
-                        <Row label="Screen" value={screen ? `${screen.width} × ${screen.height}` : "–"} />
+                        <Row label="Screen" value={profile
+                            ? `${profile.physical_width} × ${profile.physical_height} · ${profile.physical_density} dpi`
+                            : "–"} />
                         <Row label="Mirror" value={<span style={{ color: T.muted, fontWeight: 500 }}>Start it in the panel on the right →</span>} />
                     </div>
                 )}
             </div>
+
+            {/* Test other screen sizes */}
+            {device && (
+                <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: "18px 20px" }}>
+                    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 4 }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Test other screen sizes</span>
+                        {profile?.overridden && (
+                            <span style={{
+                                fontSize: 11, fontWeight: 600, color: T.warn, padding: "2px 8px", borderRadius: 10,
+                                background: alpha(T.warn, 0.1), border: `1px solid ${alpha(T.warn, 0.3)}`,
+                            }}>
+                                Imitating {imitated?.label ?? "another screen"}
+                            </span>
+                        )}
+                    </div>
+                    <p style={{ margin: "0 0 12px", fontSize: 12, color: T.muted, lineHeight: 1.5 }}>
+                        The phone lays apps out like the phone you choose: same screen size and density, so text,
+                        buttons and lists overflow exactly as they would there. Check it in the mirror. Tezzy puts the
+                        real screen back when you choose <b>Real screen</b> or close Tezzy.
+                    </p>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                        <div style={{ flex: "1 1 240px", display: "flex" }}>
+                            <PhoneProfileSelect serial={device.serial} profile={profile} />
+                        </div>
+                        {profile && (
+                            <div style={{ fontSize: 12, color: T.muted }}>
+                                Apps see <b style={{ color: T.text }}>{dpSize(profile.width, profile.height, profile.density)}</b>
+                                {profile.overridden && (
+                                    <span> · {profile.width} × {profile.height} px @ {profile.density} dpi</span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                    <p style={{ margin: "12px 0 0", fontSize: 11, color: T.dim, lineHeight: 1.5 }}>
+                        iPhone sizes copy the screen size only: the app is still the Android build, with Android's
+                        status and navigation bars. A screen with other proportions than your phone shows with black
+                        bars on the phone itself.
+                    </p>
+                </div>
+            )}
 
             {/* Install an app */}
             <div

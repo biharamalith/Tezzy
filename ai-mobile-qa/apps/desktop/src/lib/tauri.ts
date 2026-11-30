@@ -132,6 +132,36 @@ export async function invokeStopMirror(): Promise<string> {
     return invoke<string>("stop_mirror");
 }
 
+// ── Phone profiles (wm size / wm density) ─────────────────────────────────────
+
+/** The screen apps are laid out at now, and the phone's real one. */
+export type ScreenProfile = {
+    width: number;
+    height: number;
+    density: number;
+    physical_width: number;
+    physical_height: number;
+    physical_density: number;
+    overridden: boolean;
+};
+
+export async function invokeGetScreenProfile(): Promise<ScreenProfile> {
+    return invoke<ScreenProfile>("get_screen_profile");
+}
+
+export async function invokeSetScreenProfile(width: number, height: number, density: number, label: string): Promise<ScreenProfile> {
+    return invoke<ScreenProfile>("set_screen_profile", { width, height, density, label });
+}
+
+export async function invokeResetScreenProfile(): Promise<ScreenProfile> {
+    return invoke<ScreenProfile>("reset_screen_profile");
+}
+
+/** Fires when a phone profile is applied or reset. */
+export async function listenScreenProfile(handler: (profile: ScreenProfile) => void): Promise<UnlistenFn> {
+    return listen<ScreenProfile>("tezzy:display_changed", (e) => handler(e.payload));
+}
+
 export async function invokeInstallAndLaunchApk(apkPath: string): Promise<InstallResult> {
     return invoke<InstallResult>("install_and_launch_apk", { apkPath });
 }

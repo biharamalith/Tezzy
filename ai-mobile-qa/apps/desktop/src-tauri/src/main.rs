@@ -20,6 +20,9 @@ fn main() {
 			commands::mirror::set_mirror_bounds,
 			commands::mirror::stop_mirror,
 			commands::appearance::set_title_bar_theme,
+			commands::display::get_screen_profile,
+			commands::display::set_screen_profile,
+			commands::display::reset_screen_profile,
 			commands::apk::install_and_launch_apk,
 			commands::appium::ensure_appium,
 			commands::appium::start_appium,
@@ -38,6 +41,12 @@ fn main() {
 			commands::explorer::get_ui_snapshot,
 			commands::explorer::get_device_screen_size,
 		])
-		.run(tauri::generate_context!())
-		.expect("error while running tauri application");
+		.build(tauri::generate_context!())
+		.expect("error while building tauri application")
+		.run(|_app, event| {
+			// Give the phone its real screen back if a phone profile is applied.
+			if let tauri::RunEvent::Exit = event {
+				commands::display::reset_on_exit();
+			}
+		});
 }

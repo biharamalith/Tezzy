@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
     MirrorBounds,
     UnlistenFn,
-    invokeGetDeviceScreenSize,
     invokeSetMirrorBounds,
     invokeStartMirror,
     invokeStopMirror,
@@ -10,6 +9,7 @@ import {
 } from "../../lib/tauri";
 
 import { T, alpha } from "../../app/theme";
+import PhoneProfileSelect, { useScreenProfile } from "./PhoneProfileSelect";
 
 /** Width / height of a typical phone, until the real screen size is known. */
 const DEFAULT_ASPECT = 9 / 20;
@@ -58,24 +58,17 @@ export default function MirrorPanel({ serial, onFitWidth }: {
 }) {
     const slot = useRef<HTMLDivElement>(null);
     const screen = useRef<HTMLDivElement>(null);
-    const [aspect, setAspect] = useState(DEFAULT_ASPECT);
     const [slotSize, setSlotSize] = useState<Size>({ w: 0, h: 0 });
     const [running, setRunning] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const frame = useRef(0);
 
-    // The phone's proportions, from its screen size (portrait).
-    useEffect(() => {
-        if (!serial) return;
-        invokeGetDeviceScreenSize()
-            .then((s) => {
-                if (s.width > 0 && s.height > 0) {
-                    setAspect(Math.min(s.width, s.height) / Math.max(s.width, s.height));
-                }
-            })
-            .catch(() => { /* keep the default */ });
-    }, [serial]);
+    // The screen apps are laid out at: the phone's own, or the phone profile chosen.
+    const profile = useScreenProfile(serial);
+    const aspect = profile && profile.width > 0 && profile.height > 0
+        ? Math.min(profile.width, profile.height) / Math.max(profile.width, profile.height)
+        : DEFAULT_ASPECT;
 
     // Track the slot's size; report the widest useful panel to the layout.
     useEffect(() => {
@@ -154,6 +147,26 @@ export default function MirrorPanel({ serial, onFitWidth }: {
         setRunning(false); setBusy(false);
     }
 
+    // A new phone profile changes the phone's resolution. scrcpy then resizes its own
+    // window and its drawing area falls out of step with it (the picture is cropped),
+    // so restart the mirror: a fresh scrcpy starts at the new size.
+    const profileKey = profile ? `${profile.width}x${profile.height}@${profile.density}` : "";
+    const lastProfileKey = useRef(profileKey);
+    useEffect(() => {
+        const previous = lastProfileKey.current;
+        lastProfileKey.current = profileKey;
+        if (!running || !previous || !profileKey || previous === profileKey) return;
+        let cancelled = false;
+        (async () => {
+            await stop();
+            // Let the phone settle at its new size and the frame take its new shape.
+            await new Promise((r) => setTimeout(r, 600));
+            if (!cancelled) await start();
+        })();
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [profileKey]);
+
     const canStart = !busy && (running || !!serial);
 
     return (
@@ -167,7 +180,8 @@ export default function MirrorPanel({ serial, onFitWidth }: {
                     background: running ? T.success : T.dim,
                     boxShadow: running ? `0 0 6px ${T.success}` : "none",
                 }} />
-                <span style={{ fontSize: 12, fontWeight: 700, color: T.text, flex: 1 }}>Phone mirror</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: T.text, flex: 1, whiteSpace: "nowrap" }}>Phone mirror</span>
+                <PhoneProfileSelect serial={serial} profile={profile} compact />
                 <button disabled={!canStart} onClick={running ? stop : start} style={{
                     background: running ? alpha(T.error, 0.12) : alpha(T.accent, 0.13),
                     border: `1px solid ${alpha(running ? T.error : T.accent, 0.4)}`,

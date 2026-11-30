@@ -12,7 +12,7 @@ const ADB_DUMP_MAX_RETRIES: u32 = 1;
 const ADB_DUMP_RETRY_DELAY_MS: u64 = 400;
 const OVERALL_DUMP_TIMEOUT_SECS: u64 = 25;
 
-async fn adb_timeout(args: &[&str], timeout: Duration) -> Result<std::process::Output, String> {
+pub(crate) async fn adb_timeout(args: &[&str], timeout: Duration) -> Result<std::process::Output, String> {
     let mut child = TokioCommand::new("adb")
         .args(args)
         .stdout(Stdio::piped())
@@ -168,19 +168,19 @@ pub async fn get_screen_size(serial: &str) -> Result<(i32, i32), String> {
     .map_err(|e| format!("adb wm size failed: {}", e))?;
 
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    parse_wm_size(&stdout).ok_or_else(|| format!("Could not parse screen size from: {}", stdout))
+}
 
-    for line in stdout.lines() {
-        if let Some(size_part) = line.split(':').nth(1) {
-            let trimmed = size_part.trim();
-            if let Some((w_str, h_str)) = trimmed.split_once('x') {
-                if let (Ok(w), Ok(h)) = (w_str.trim().parse::<i32>(), h_str.trim().parse::<i32>()) {
-                    return Ok((w, h));
-                }
-            }
-        }
-    }
-
-    Err(format!("Could not parse screen size from: {}", stdout))
+/// The size the screen is laid out at: "Override size" (set by `wm size`, e.g. a
+/// phone profile) when there is one, else "Physical size".
+pub fn parse_wm_size(stdout: &str) -> Option<(i32, i32)> {
+    let size_of = |prefix: &str| {
+        stdout.lines().find(|l| l.trim_start().starts_with(prefix)).and_then(|line| {
+            let (w, h) = line.split(':').nth(1)?.trim().split_once('x')?;
+            Some((w.trim().parse::<i32>().ok()?, h.trim().parse::<i32>().ok()?))
+        })
+    };
+    size_of("Override size").or_else(|| size_of("Physical size"))
 }
 
 // ====================== XML PARSING (NOW 100% UTF-8 SAFE) ======================
