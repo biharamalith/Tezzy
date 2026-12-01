@@ -9,6 +9,8 @@ import {
 } from "../../lib/tauri";
 
 import { T, alpha } from "../../app/theme";
+import RequirementResults from "./RequirementResults";
+import RequirementsPanel, { RequirementSet, loadRequirementSet } from "./RequirementsPanel";
 // Same tokens as the layout.
 const CARD = T.card;
 const BORDER = T.border;
@@ -85,19 +87,18 @@ const button = (color: string, disabled: boolean): React.CSSProperties => ({
     fontSize: 12, fontWeight: 600, cursor: disabled ? "default" : "pointer",
 });
 
-type Mode = "explore" | "scenario";
+type Mode = "explore" | "srs";
 
-const MODES: { id: Mode; label: string; badge?: string }[] = [
-    { id: "explore", label: "Free exploration" },
-    { id: "scenario", label: "Scenario-based", badge: "V2" },
+const MODES: { id: Mode; label: string; hint: string }[] = [
+    { id: "explore", label: "Free exploration", hint: "The agent explores the app like a new user and reports what it finds." },
+    { id: "srs", label: "SRS requirements", hint: "Load the app's SRS: the agent checks every requirement on the phone and reports pass, fail or missing." },
 ];
 
-/** What scenario-based testing will do. Shown only as a preview until V2. */
-const SCENARIO_PLAN = [
-    "Write a scenario as goals, e.g. \"Sign in\", then \"Book a ride to the airport\", then \"Pay with the wallet\".",
-    "The agent works through the goals in order and marks each one done, with screenshots as evidence.",
-    "Success criteria per goal, and a report that shows which goals passed, failed or were blocked.",
-];
+/** The goal sent in SRS mode: the requirements themselves are the instructions. */
+const SRS_GOAL = "Check that the app meets each requirement of its SRS listed below.";
+/** Rough actions one requirement needs (navigate, act, look), to suggest a budget. */
+const ACTIONS_PER_REQUIREMENT = 8;
+const MAX_BUDGET = 200;
 
 const END_LABEL: Record<string, string> = {
     finished: "Agent finished",
@@ -109,6 +110,7 @@ const END_LABEL: Record<string, string> = {
 
 export default function AgentPanel() {
     const [mode, setMode] = useState<Mode>("explore");
+    const [reqSet, setReqSet] = useState<RequirementSet>(loadRequirementSet);
     const [form, setForm] = useState<Form>(loadForm);
     const [password, setPassword] = useState("");
     const [running, setRunning] = useState(false);
@@ -136,18 +138,24 @@ export default function AgentPanel() {
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+    const toCheck = reqSet.requirements.filter((r) => r.testable).length;
+    const suggestedBudget = Math.min(MAX_BUDGET, Math.max(30, Math.ceil((toCheck * ACTIONS_PER_REQUIREMENT) / 5) * 5));
+    const canStart = mode === "explore" || toCheck > 0;
+
     async function start() {
         setRunning(true); setStopping(false); setTurns([]); setLive(null); setResult(null); setError(null);
         const persona = PERSONAS.find((p) => p.id === form.personaId)?.text || undefined;
+        const srs = mode === "srs";
         try {
             const res = await invokeRunAiAgent({
                 appName: form.appName || undefined,
-                goal: form.goal || undefined,
+                goal: srs ? SRS_GOAL : form.goal || undefined,
                 persona,
                 notes: form.notes || undefined,
                 email: form.email || undefined,
                 password: password || undefined,
                 maxActions: form.maxActions,
+                requirements: srs ? reqSet.requirements : undefined,
             });
             setResult(res);
             if (res.error) setError(res.error);
@@ -177,60 +185,30 @@ export default function AgentPanel() {
                 numbered screenshots.
             </p>
 
-            <div role="tablist" aria-label="Test mode" style={{
-                display: "inline-flex", gap: 4, padding: 3, marginBottom: 16,
-                background: T.input, border: `1px solid ${BORDER}`, borderRadius: 8,
-            }}>
-                {MODES.map((m) => {
-                    const active = mode === m.id;
-                    return (
-                        <button key={m.id} role="tab" aria-selected={active} disabled={running}
-                            onClick={() => setMode(m.id)}
-                            style={{
-                                display: "inline-flex", alignItems: "center", gap: 6,
-                                padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600,
-                                border: "none", cursor: running ? "default" : "pointer",
-                                background: active ? `${alpha(ACCENT, 0.15)}` : "transparent",
-                                color: active ? TEXT : MUTED,
-                            }}>
-                            {m.label}
-                            {m.badge && (
-                                <span style={{
-                                    fontSize: 9, fontWeight: 700, letterSpacing: "0.5px", padding: "1px 5px",
-                                    borderRadius: 4, background: `${alpha(WARN, 0.13)}`, color: WARN, border: `1px solid ${alpha(WARN, 0.33)}`,
-                                }}>{m.badge}</span>
-                            )}
-                        </button>
-                    );
-                })}
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
+                <div role="tablist" aria-label="Test mode" style={{
+                    display: "inline-flex", gap: 4, padding: 3,
+                    background: T.input, border: `1px solid ${BORDER}`, borderRadius: 8,
+                }}>
+                    {MODES.map((m) => {
+                        const active = mode === m.id;
+                        return (
+                            <button key={m.id} role="tab" aria-selected={active} disabled={running}
+                                onClick={() => setMode(m.id)}
+                                style={{
+                                    padding: "6px 12px", borderRadius: 6, fontSize: 12, fontWeight: 600,
+                                    border: "none", cursor: running ? "default" : "pointer",
+                                    background: active ? `${alpha(ACCENT, 0.15)}` : "transparent",
+                                    color: active ? TEXT : MUTED,
+                                }}>
+                                {m.label}
+                            </button>
+                        );
+                    })}
+                </div>
+                <span style={{ fontSize: 11, color: DIM, flex: "1 1 240px" }}>{MODES.find((m) => m.id === mode)?.hint}</span>
             </div>
 
-            {mode === "scenario" && (
-                <div style={{
-                    padding: "18px 20px", borderRadius: 10, background: T.input,
-                    border: `1px dashed ${alpha(WARN, 0.4)}`,
-                }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                        <span style={{ fontSize: 14, fontWeight: 700 }}>Scenario-based testing</span>
-                        <span style={{
-                            fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 4,
-                            background: `${alpha(WARN, 0.13)}`, color: WARN,
-                        }}>Coming in V2</span>
-                    </div>
-                    <p style={{ margin: "0 0 10px", fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
-                        Tell the agent exactly what to test, step by step, instead of letting it explore.
-                        It is planned for Tezzy V2:
-                    </p>
-                    <ul style={{ margin: "0 0 14px", paddingLeft: 18, fontSize: 12, color: TEXT, lineHeight: 1.7 }}>
-                        {SCENARIO_PLAN.map((line) => <li key={line}>{line}</li>)}
-                    </ul>
-                    <button style={button(ACCENT, false)} onClick={() => setMode("explore")}>
-                        Use free exploration for now
-                    </button>
-                </div>
-            )}
-
-            {mode === "explore" && (<>
             <fieldset disabled={running} style={{ border: "none", padding: 0, margin: 0, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                     <span style={label}>App name</span>
@@ -243,11 +221,18 @@ export default function AgentPanel() {
                         {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                     </select>
                 </div>
-                <div style={{ gridColumn: "1 / -1" }}>
-                    <span style={label}>Goal</span>
-                    <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={form.goal}
-                        onChange={(e) => set("goal", e.target.value)} />
-                </div>
+                {mode === "explore" ? (
+                    <div style={{ gridColumn: "1 / -1" }}>
+                        <span style={label}>Goal</span>
+                        <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={form.goal}
+                            onChange={(e) => set("goal", e.target.value)} />
+                    </div>
+                ) : (
+                    <div style={{ gridColumn: "1 / -1" }}>
+                        <span style={label}>Requirements (SRS)</span>
+                        <RequirementsPanel value={reqSet} onChange={setReqSet} appName={form.appName} disabled={running} />
+                    </div>
+                )}
                 <div style={{ gridColumn: "1 / -1" }}>
                     <span style={label}>Notes for the agent (optional)</span>
                     <textarea style={{ ...input, minHeight: 40, resize: "vertical" }} value={form.notes}
@@ -266,14 +251,27 @@ export default function AgentPanel() {
                 </div>
                 <div>
                     <span style={label}>Action budget: {form.maxActions}</span>
-                    <input type="range" min={5} max={100} step={5} value={form.maxActions} style={{ width: "100%" }}
+                    <input type="range" min={5} max={mode === "srs" ? MAX_BUDGET : 100} step={5} value={form.maxActions} style={{ width: "100%" }}
                         onChange={(e) => set("maxActions", Number(e.target.value))} />
+                    {mode === "srs" && toCheck > 0 && form.maxActions < suggestedBudget && (
+                        <div style={{ fontSize: 11, color: WARN, marginTop: 4 }}>
+                            About {suggestedBudget} actions suggested for {toCheck} requirements.{" "}
+                            <button onClick={() => set("maxActions", suggestedBudget)} style={{
+                                background: "none", border: "none", padding: 0, color: ACCENT, fontWeight: 600,
+                                fontSize: 11, cursor: "pointer", textDecoration: "underline",
+                            }}>Use {suggestedBudget}</button>
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: "flex", alignItems: "flex-end", gap: 8, justifyContent: "flex-end" }}>
-                    {!running && <button style={button(ACCENT, false)} onClick={start}>Start agent</button>}
+                    {!running && (
+                        <button style={button(ACCENT, !canStart)} disabled={!canStart} onClick={start}
+                            title={canStart ? "" : "Load an SRS and tick at least one requirement first"}>
+                            {mode === "srs" ? `Check ${toCheck} requirement${toCheck === 1 ? "" : "s"}` : "Start agent"}
+                        </button>
+                    )}
                 </div>
             </fieldset>
-            </>)}
             {running && (
                 <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
                     <button style={button(ERR, stopping)} disabled={stopping} onClick={stop}>
@@ -289,6 +287,9 @@ export default function AgentPanel() {
                         <span>Actions <b style={{ color: TEXT }}>{live?.actions_taken ?? 0}/{live?.max_actions ?? form.maxActions}</b></span>
                         <span>Screen <b style={{ color: TEXT }}>{live?.screen_id ?? "-"}</b></span>
                         <span>Issues <b style={{ color: (live?.findings_count ?? 0) > 0 ? WARN : TEXT }}>{live?.findings_count ?? 0}</b></span>
+                        {(live?.requirements_total ?? 0) > 0 && (
+                            <span>Requirements <b style={{ color: TEXT }}>{live?.requirements_done}/{live?.requirements_total}</b></span>
+                        )}
                         {running && (live?.status === "reconnecting"
                             ? <span style={{ color: WARN }}>phone disconnected, reconnecting...</span>
                             : <span style={{ color: ACCENT }}>{live?.status === "observing" ? "looking at the screen..." : "acting..."}</span>)}
@@ -343,6 +344,9 @@ export default function AgentPanel() {
                         <span>Actions: <b style={{ color: TEXT }}>{result.actions_taken}</b></span>
                     </div>
                     {result.summary && <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>{result.summary}</p>}
+                    {result.requirements && result.requirements.length > 0 && (
+                        <RequirementResults results={result.requirements} runDir={result.run_dir} />
+                    )}
                     {result.report_path && (
                         <div style={{ fontSize: 11, color: DIM }}>
                             Report: <code style={{ color: MUTED, userSelect: "all" }}>{result.report_path}</code>

@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from app.agent import observation as obs
-from app.agent.brief import DEVICE_TOOLS, SYSTEM_BRIEF, TOOLS, run_context, tool_named
+from app.agent.brief import DEVICE_TOOLS, SYSTEM_BRIEF, run_context, tool_named, tools_for
 from app.schemas.agent import (
 	AgentFinal,
 	AgentFinding,
@@ -24,7 +24,10 @@ from app.schemas.agent import (
 	AgentStepInput,
 	AgentStepOutput,
 	DeviceAction,
+	RequirementResult,
 )
+
+RESULT_STATUSES = {"pass", "fail", "missing", "blocked", "not_testable"}
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +70,14 @@ class AgentSession:
 		self._seen_crashes: set = set()
 		self.last_step = 0
 
+		# SRS mode. Requirements the tester marked untestable get their verdict now.
+		self.tools = tools_for(cfg)
+		self.requirement_results: Dict[str, RequirementResult] = {
+			r.id: RequirementResult(id=r.id, title=r.title, status="not_testable",
+				summary="Marked as not testable on the phone when the requirements were reviewed.")
+			for r in cfg.requirements if not r.testable
+		}
+
 	# ── public ────────────────────────────────────────────────────────────
 
 	async def step(self, payload: AgentStepInput) -> AgentStepOutput:
@@ -83,7 +94,7 @@ class AgentSession:
 			return self._out("done", screen_id=screen_id, new_screen=is_new)
 
 		for _ in range(MAX_INNER_CALLS):
-			msg = await self._call(TOOLS, "required")
+			msg = await self._call(self.tools, "required")
 			action, thought = self._handle(msg, payload.step, screen_id)
 			if self.final is not None:
 				return self._out("done", thought=thought, screen_id=screen_id, new_screen=is_new)
@@ -100,14 +111,22 @@ class AgentSession:
 		if self.final is not None:
 			return self.final
 		self._answer_pending(f"Not executed: the run ended ({reason}).")
+		open_ids = self._open_requirements()
+		requirements_note = (
+			f" Record a requirement_result for every requirement you have already checked but not recorded "
+			f"(still without a verdict: {', '.join(open_ids)}); do not guess about ones you did not check."
+			if open_ids else ""
+		)
 		self.messages.append({
 			"role": "user",
 			"content": (
 				f"The run has ended ({reason}). First report any issue you saw and have not reported "
-				"yet, then call finish with your summary, whether the goal was reached and a score."
+				f"yet.{requirements_note} Then call finish with your summary, whether the goal was reached and a score."
 			),
 		})
 		allowed = [tool_named("report_issue"), tool_named("finish")]
+		if open_ids:
+			allowed.insert(1, tool_named("requirement_result"))
 		try:
 			for i in range(FINAL_CALLS):
 				choice: Any = "required" if i < FINAL_CALLS - 1 else {"type": "function", "function": {"name": "finish"}}
@@ -128,6 +147,19 @@ class AgentSession:
 
 	def sorted_findings(self) -> List[AgentFinding]:
 		return sorted(self.findings, key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.id))
+
+	def requirement_list(self) -> List[RequirementResult]:
+		"""One result per requirement, in SRS order. No verdict yet = not_tested."""
+		return [
+			self.requirement_results.get(r.id) or RequirementResult(
+				id=r.id, title=r.title, status="not_tested",
+				summary="The run ended before this requirement was checked.",
+			)
+			for r in self.cfg.requirements
+		]
+
+	def _open_requirements(self) -> List[str]:
+		return [r.id for r in self.cfg.requirements if r.id not in self.requirement_results]
 
 	# ── observation ───────────────────────────────────────────────────────
 
@@ -158,6 +190,14 @@ class AgentSession:
 		if self._unchanged_streak >= 2:
 			lines.append("Nothing has changed for several actions: stop repeating, try something different.")
 		lines.append(f"Actions used: {self.actions_taken} of about {self.cfg.max_actions}.")
+		if self.cfg.requirements:
+			open_ids = self._open_requirements()
+			done = len(self.cfg.requirements) - len(open_ids)
+			lines.append(
+				f"Requirements with a verdict: {done} of {len(self.cfg.requirements)}."
+				+ (f" Still to check: {', '.join(open_ids[:25])}{' ...' if len(open_ids) > 25 else ''}." if open_ids
+					else " All have a verdict: call finish.")
+			)
 		lines.append("\nElements (tap by index; centres in device pixels):")
 		lines.append(obs.format_elements(elements))
 		a11y = obs.accessibility_notes(elements, self.cfg.density_dpi)
@@ -249,6 +289,8 @@ class AgentSession:
 
 			if name == "report_issue":
 				self._tool_result(c["id"], self._add_finding(args, step, screen_id))
+			elif name == "requirement_result":
+				self._tool_result(c["id"], self._record_requirement(args, step))
 			elif name == "finish":
 				self.final = AgentFinal(
 					summary=str(args.get("summary") or "")[:3000],
@@ -303,6 +345,25 @@ class AgentSession:
 		)
 		self.findings.append(finding)
 		return f"Recorded as issue #{finding.id}. Keep testing."
+
+	def _record_requirement(self, args: Dict[str, Any], step: int) -> str:
+		rid = str(args.get("id") or "").strip()
+		known = {r.id: r for r in self.cfg.requirements}
+		if rid not in known:
+			return f"Error: no requirement {rid!r}. Use an id from the list, e.g. {next(iter(known), 'FR-1')}."
+		status = args.get("status")
+		if status not in RESULT_STATUSES:
+			return f"Error: status must be one of {', '.join(sorted(RESULT_STATUSES))}."
+		shots = [int(s) for s in (args.get("screenshots") or []) if isinstance(s, (int, float)) and 0 < int(s) <= step]
+		self.requirement_results[rid] = RequirementResult(
+			id=rid, title=known[rid].title, status=status,
+			summary=str(args.get("summary") or "")[:1000],
+			screenshots=shots or ([step] if step else []),
+		)
+		open_ids = self._open_requirements()
+		if not open_ids:
+			return f"Recorded {rid}: {status}. Every requirement now has a verdict: call finish."
+		return f"Recorded {rid}: {status}. Still to check ({len(open_ids)}): {', '.join(open_ids[:15])}."
 
 	def _grid_to_pixels(self, a: Dict[str, Any]) -> Dict[str, Any]:
 		"""tap_xy from a model that answers on a 0-1000 grid (Gemini), in device pixels.
@@ -381,6 +442,8 @@ class AgentSession:
 			status=status, action=action, thought=thought,
 			actions_taken=self.actions_taken, findings_count=len(self.findings),
 			screen_id=screen_id, new_screen=new_screen,
+			requirements_done=len(self.cfg.requirements) - len(self._open_requirements()),
+			requirements_total=len(self.cfg.requirements),
 		)
 
 

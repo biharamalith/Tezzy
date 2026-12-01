@@ -7,4 +7,5 @@ pub mod devices;
 pub mod display;
 pub mod explorer;
 pub mod mirror;
+pub mod requirements;
 pub mod scrcpy;

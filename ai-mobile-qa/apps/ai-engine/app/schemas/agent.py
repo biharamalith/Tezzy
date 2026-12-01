@@ -14,6 +14,33 @@ class AgentCredentials(BaseModel):
 	password: Optional[str] = None
 
 
+class Requirement(BaseModel):
+	"""One requirement from the app's SRS, as a tester checks it on the phone."""
+
+	model_config = ConfigDict(extra="ignore")
+
+	id: str = Field(max_length=40)
+	title: str = Field(max_length=200)
+	text: str = Field(default="", max_length=2000)
+	type: str = Field(default="functional", max_length=40)
+	how_to_test: str = Field(default="", max_length=2000)
+	pass_criteria: str = Field(default="", max_length=1000)
+	needs: str = Field(default="", max_length=500)
+	# False: cannot be checked through the app's screens (backend, performance, security...).
+	testable: bool = True
+
+
+RequirementStatus = Literal["pass", "fail", "missing", "blocked", "not_testable", "not_tested"]
+
+
+class RequirementResult(BaseModel):
+	id: str
+	title: str
+	status: RequirementStatus
+	summary: str = ""
+	screenshots: List[int] = Field(default_factory=list)
+
+
 class AgentStartInput(BaseModel):
 	app_name: str = Field(default="the app", max_length=200)
 	goal: str = Field(
@@ -27,6 +54,8 @@ class AgentStartInput(BaseModel):
 	screen_width: int = Field(default=1080, ge=1)
 	screen_height: int = Field(default=1920, ge=1)
 	density_dpi: int = Field(default=420, ge=80, le=1000)
+	# SRS mode: the agent checks each requirement and records a result. Empty = free exploration.
+	requirements: List[Requirement] = Field(default_factory=list, max_length=150)
 
 
 class AgentStartOutput(BaseModel):
@@ -91,6 +120,9 @@ class AgentStepOutput(BaseModel):
 	findings_count: int
 	screen_id: Optional[str] = None
 	new_screen: bool = False
+	# SRS mode: requirements with a result so far, of all requirements.
+	requirements_done: int = 0
+	requirements_total: int = 0
 
 
 Severity = Literal["blocker", "major", "minor", "cosmetic"]
@@ -132,3 +164,19 @@ class AgentReport(BaseModel):
 	steps: List[dict]
 	usage: dict
 	markdown: str
+	# SRS mode: one result per requirement, in SRS order.
+	requirements: List[RequirementResult] = Field(default_factory=list)
+
+
+class RequirementsExtractInput(BaseModel):
+	filename: str = Field(max_length=260)
+	content_b64: str = Field(max_length=40_000_000)
+	app_name: Optional[str] = Field(default=None, max_length=200)
+
+
+class RequirementsExtractOutput(BaseModel):
+	requirements: List[Requirement]
+	document_chars: int
+	# The document was longer than the model reads at once: only the start was used.
+	truncated: bool
+	model: str

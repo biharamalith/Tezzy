@@ -67,6 +67,8 @@ pub struct AgentRunOptions {
 	pub password: Option<String>,
 	pub max_actions: Option<u32>,
 	pub step_delay_ms: Option<u64>,
+	/// SRS mode: the requirements to check, as the engine's Requirement objects.
+	pub requirements: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,6 +85,9 @@ pub struct AgentTurnEvent {
 	pub new_screen: bool,
 	pub findings_count: u32,
 	pub screenshot: Option<String>,
+	/// SRS mode: requirements with a verdict so far, of all requirements (0 of 0 otherwise).
+	pub requirements_done: u32,
+	pub requirements_total: u32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,6 +106,8 @@ pub struct AgentRunResult {
 	pub summary: Option<String>,
 	pub report_path: Option<String>,
 	pub error: Option<String>,
+	/// SRS mode: one result per requirement (id, title, status, summary, screenshots).
+	pub requirements: Option<Value>,
 }
 
 fn non_empty(v: &Option<String>) -> Option<String> {
@@ -347,6 +354,13 @@ pub async fn run_ai_agent(
 	if let Some(persona) = non_empty(&opts.persona) {
 		start["persona"] = json!(persona);
 	}
+	let req_total = match &opts.requirements {
+		Some(Value::Array(list)) if !list.is_empty() => {
+			start["requirements"] = Value::Array(list.clone());
+			list.len() as u32
+		}
+		_ => 0,
+	};
 	if let Some(notes) = non_empty(&opts.notes) {
 		start["notes"] = json!(notes);
 	}
@@ -383,6 +397,7 @@ pub async fn run_ai_agent(
 	let mut end_reason = "budget".to_string();
 	let mut error: Option<String> = None;
 	let mut reconnects: u32 = 0;
+	let mut req_done: u32 = 0;
 
 	while step < max_actions + EXTRA_STEPS {
 		if STOP_REQUESTED.load(Ordering::Relaxed) {
@@ -400,7 +415,7 @@ pub async fn run_ai_agent(
 					if !appium_client::is_session_alive(&session_id, None).await {
 						emit_turn(app, AgentTurnEvent {
 							run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
-							action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None,
+							action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None, requirements_done: req_done, requirements_total: req_total,
 						});
 						match reconnect_during_run(app, &serial, &mut reconnects).await {
 							Ok(id) => {
@@ -431,7 +446,7 @@ pub async fn run_ai_agent(
 		emit_turn(app, AgentTurnEvent {
 			run_id: run_id.clone(), step, max_actions, actions_taken, status: "observing".to_string(),
 			action: None, thought: None, screen_id: None, new_screen: false, findings_count,
-			screenshot: shot_path.clone(),
+			screenshot: shot_path.clone(), requirements_done: req_done, requirements_total: req_total,
 		});
 
 		// Decide.
@@ -453,6 +468,7 @@ pub async fn run_ai_agent(
 		};
 		actions_taken = u32_of(&resp, "actions_taken");
 		findings_count = u32_of(&resp, "findings_count");
+		req_done = u32_of(&resp, "requirements_done");
 		let thought = str_of(&resp, "thought").map(|t| truncate(&t, 400));
 		let screen_id = str_of(&resp, "screen_id");
 		let new_screen = resp.get("new_screen").and_then(Value::as_bool).unwrap_or(false);
@@ -461,7 +477,7 @@ pub async fn run_ai_agent(
 			end_reason = if actions_taken >= max_actions { "budget" } else { "finished" }.to_string();
 			emit_turn(app, AgentTurnEvent {
 				run_id: run_id.clone(), step, max_actions, actions_taken, status: "done".to_string(),
-				action: None, thought, screen_id, new_screen, findings_count, screenshot: shot_path,
+				action: None, thought, screen_id, new_screen, findings_count, screenshot: shot_path, requirements_done: req_done, requirements_total: req_total,
 			});
 			break;
 		}
@@ -483,7 +499,7 @@ pub async fn run_ai_agent(
 		.ok();
 		emit_turn(app, AgentTurnEvent {
 			run_id: run_id.clone(), step, max_actions, actions_taken, status: "action".to_string(),
-			action: Some(label), thought, screen_id, new_screen, findings_count, screenshot: shot_path,
+			action: Some(label), thought, screen_id, new_screen, findings_count, screenshot: shot_path, requirements_done: req_done, requirements_total: req_total,
 		});
 
 		let mut result = execute(app, &session_id, &serial, &action).await;
@@ -492,7 +508,7 @@ pub async fn run_ai_agent(
 			if !appium_client::is_session_alive(&session_id, None).await {
 				emit_turn(app, AgentTurnEvent {
 					run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
-					action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None,
+					action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None, requirements_done: req_done, requirements_total: req_total,
 				});
 				match reconnect_during_run(app, &serial, &mut reconnects).await {
 					Ok(id) => {
@@ -526,6 +542,7 @@ pub async fn run_ai_agent(
 		summary: None,
 		report_path: None,
 		error,
+		requirements: None,
 	};
 
 	match post_json_with_start(app, "/agent/finish", &json!({ "run_id": run_id, "reason": end_reason })).await {
@@ -538,6 +555,10 @@ pub async fn run_ai_agent(
 			result.actions_taken = u32_of(&report, "actions_taken");
 			result.screens_reached = u32_of(&report, "screens_reached");
 			result.findings_count = report.get("findings").and_then(Value::as_array).map_or(0, |f| f.len() as u32);
+			result.requirements = report.get("requirements").filter(|r| r.as_array().map_or(false, |a| !a.is_empty())).cloned();
+			if let Some(list) = result.requirements.as_ref().and_then(Value::as_array) {
+				req_done = list.iter().filter(|r| r.get("status").and_then(Value::as_str) != Some("not_tested")).count() as u32;
+			}
 
 			let markdown = report
 				.as_object_mut()
@@ -581,7 +602,7 @@ pub async fn run_ai_agent(
 		run_id: result.run_id.clone(), step, max_actions, actions_taken: result.actions_taken,
 		status: if result.error.is_some() { "error" } else { "done" }.to_string(),
 		action: None, thought: result.summary.clone(), screen_id: None, new_screen: false,
-		findings_count: result.findings_count, screenshot: None,
+		findings_count: result.findings_count, screenshot: None, requirements_done: req_done, requirements_total: req_total,
 	});
 	Ok(result)
 }

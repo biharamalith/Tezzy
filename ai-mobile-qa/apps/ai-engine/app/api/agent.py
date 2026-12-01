@@ -107,6 +107,7 @@ async def agent_finish(payload: AgentFinishInput) -> AgentReport:
 			steps=session.steps,
 			usage=session.usage,
 			markdown=render_markdown(session),
+			requirements=session.requirement_list(),
 		)
 	_sessions.pop(payload.run_id, None)
 	return report

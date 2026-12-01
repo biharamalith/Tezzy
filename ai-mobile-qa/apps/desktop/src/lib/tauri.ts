@@ -274,6 +274,43 @@ export async function invokeGetUiSnapshot(): Promise<UiSnapshot> {
 
 // ── Single-agent AI test ──────────────────────────────────────────────────
 
+/** One requirement of the app's SRS, as the agent checks it on the phone. */
+export type Requirement = {
+    id: string;
+    title: string;
+    text: string;
+    type: string;
+    how_to_test: string;
+    pass_criteria: string;
+    needs: string;
+    /** False: cannot be checked through the app's screens (backend, performance, security...). */
+    testable: boolean;
+};
+
+export type RequirementStatus = "pass" | "fail" | "missing" | "blocked" | "not_testable" | "not_tested";
+
+export type RequirementResult = {
+    id: string;
+    title: string;
+    status: RequirementStatus;
+    summary: string;
+    /** Screenshot numbers in the run folder (NN.png). */
+    screenshots: number[];
+};
+
+export type RequirementsExtract = {
+    requirements: Requirement[];
+    document_chars: number;
+    /** The document was too long: only its start was read. */
+    truncated: boolean;
+    model: string;
+};
+
+/** Reads an SRS (PDF, Word, Markdown or text) and returns its requirements. */
+export async function invokeExtractRequirements(path: string, appName?: string): Promise<RequirementsExtract> {
+    return invoke<RequirementsExtract>("extract_requirements", { path, appName });
+}
+
 export type AgentRunOptions = {
     appName?: string;
     goal?: string;
@@ -283,6 +320,8 @@ export type AgentRunOptions = {
     password?: string;
     maxActions?: number;
     stepDelayMs?: number;
+    /** SRS mode: check these requirements. Omit for free exploration. */
+    requirements?: Requirement[];
 };
 
 export type AgentTurnEvent = {
@@ -297,6 +336,8 @@ export type AgentTurnEvent = {
     new_screen: boolean;
     findings_count: number;
     screenshot?: string | null;
+    requirements_done: number;
+    requirements_total: number;
 };
 
 export type AgentRunResult = {
@@ -313,6 +354,8 @@ export type AgentRunResult = {
     summary?: string | null;
     report_path?: string | null;
     error?: string | null;
+    /** SRS mode: one result per requirement, in SRS order. */
+    requirements?: RequirementResult[] | null;
 };
 
 export async function invokeRunAiAgent(options: AgentRunOptions): Promise<AgentRunResult> {

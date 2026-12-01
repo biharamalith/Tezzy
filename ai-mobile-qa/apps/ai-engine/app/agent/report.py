@@ -15,6 +15,39 @@ def _shots(f: AgentFinding) -> str:
 	return ", ".join(f"[{n:02d}]({n:02d}.png)" for n in f.screenshots) or "-"
 
 
+REQ_LABEL = {
+	"pass": "✅ Pass",
+	"fail": "❌ Fail",
+	"missing": "🔍 Missing",
+	"blocked": "⛔ Blocked",
+	"not_testable": "➖ Not testable",
+	"not_tested": "⏳ Not tested",
+}
+# Problems first, so they are read first.
+REQ_ORDER = ["fail", "missing", "blocked", "not_tested", "pass", "not_testable"]
+
+
+def _requirements_section(s: AgentSession) -> List[str]:
+	results = s.requirement_list()
+	counts = {k: sum(1 for r in results if r.status == k) for k in REQ_LABEL}
+	checked = sum(counts[k] for k in ("pass", "fail", "missing", "blocked"))
+	out = [
+		f"## Requirements ({len(results)})",
+		"",
+		f"**{counts['pass']} of {checked} checked requirements pass.** "
+		+ " · ".join(f"{REQ_LABEL[k]}: {counts[k]}" for k in REQ_LABEL if counts[k]),
+		"",
+		"| Requirement | Result | What the agent saw | Screenshots |",
+		"|---|---|---|---|",
+	]
+	ordered = sorted(results, key=lambda r: REQ_ORDER.index(r.status))
+	for r in ordered:
+		shots = ", ".join(f"[{n:02d}]({n:02d}.png)" for n in r.screenshots) or "-"
+		out.append(f"| **{_cell(r.id)}** {_cell(r.title)} | {REQ_LABEL[r.status]} | {_cell(r.summary)} | {shots} |")
+	out.append("")
+	return out
+
+
 def render_markdown(s: AgentSession) -> str:
 	final = s.final
 	findings = s.sorted_findings()
@@ -47,6 +80,9 @@ def render_markdown(s: AgentSession) -> str:
 		]
 		if final.opinion:
 			out += [f"> {_cell(final.opinion)}", ""]
+
+	if s.cfg.requirements:
+		out += _requirements_section(s)
 
 	out += [
 		f"## Issues ({len(findings)})",

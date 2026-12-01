@@ -8,7 +8,7 @@
 `mobile-agent-testers` is a CI fleet of AI testers on cloud emulators for open-source apps. Tezzy should be the **QA tester's desktop cockpit for private apps on real phones**:
 
 - watch live, and step in when needed;
-- scenarios with goals and success criteria (planned for **V2**, see Phase 3);
+- test the app against its own SRS: every requirement checked on the phone, with evidence (Phase 3);
 - truly local-first;
 - bugs turned into repeatable tests.
 
@@ -80,15 +80,18 @@ This is the main advantage over a CI tool: nobody can step in there.
 - [ ] **2.5 Approve risky actions** (M) — optional mode: before any tap on a control named delete, pay, sign out and similar, the run pauses and asks you.
 - [ ] **2.6 Export issues** (S) — copy as Markdown, or create GitHub issues with `gh` (screenshots attached).
 
-## Phase 3 — Scenario-based testing (V2)
+## Phase 3 — Test the app against its SRS
 
-Scenarios with goals and success criteria are your proposal's headline feature, planned for V2. The old Scenario Builder and executor were removed in `fed8fbf`, because they ran through the retired chain and partly on mock callbacks. They are rebuilt here on the AI Agent. The old code (`4d9acb7`) is a reference for the scenario format and the builder UI.
+Scenario-based testing (the proposal's headline feature) is replaced by something stronger: load the app's own SRS, and the agent checks every requirement on the phone. The hand-written scenarios, and the *Scenario-based (V2)* placeholder, are gone.
 
-- [x] **3.0 Placeholder in the AI Agent tab** — a *Scenario-based (V2)* mode next to *Free exploration*. It shows what is planned and cannot start a run. *(Done: `28face2`.)*
-- [ ] **3.1 Scenario format and storage** (S) — JSON: name, app, ordered goals, success criteria per goal, optional credentials and constraints (max actions, timeout). Stored per app in the app data folder.
-- [ ] **3.2 Scenario editor** (M) — create, edit, reorder and delete goals in the AI Agent tab's Scenario-based mode (replaces the placeholder).
-- [ ] **3.3 Scenarios drive the agent** (M) — a scenario's goals become the agent's goals, in order. Add a `goal_done(goal_id, evidence, screenshots)` tool. The report shows each goal as passed, failed or blocked.
-- [ ] **3.4 Checkable success criteria** (M) — deterministic checks where possible ("text X visible", "screen with id Y reached"), and the agent's judgement only for the rest. Screen checks on apps with no labels need 1.8.
+- [x] **3.1 Read the SRS** — PDF, Word, Markdown or text → testable requirements with how-to-test steps, pass criteria and preconditions. Combined requirements are split (FR-1a, FR-1b); server-side ones are marked not testable. Uses Groq's `gpt-oss-120b` (text models, `TEZZY_TEXT_PROVIDERS`), which does both; Flash-Lite did neither.
+- [x] **3.2 Review before running** — the *SRS requirements* mode of the AI Agent tab: tick, edit, remove or add requirements; unticked ones are reported as not testable.
+- [x] **3.3 The agent checks each requirement** — new `requirement_result` tool: pass, fail, missing, blocked, not testable, with screenshots; anything left is "not tested". Report and app show coverage, problems first.
+- [ ] **3.4 Prove it on a real SRS** (S) — run it on DROPP's SRS; open every fail and missing with its screenshots and count how many verdicts were right. *Done when:* the false-verdict rate is measured (feeds 11.2).
+- [ ] **3.5 Long documents** (M) — the SRS is read up to ~120,000 characters in one call. Read longer ones in sections and merge the lists.
+- [ ] **3.6 One run per requirement group** (M) — a long SRS in one run fills the agent's memory. Split into runs by screen or feature, with one combined report.
+- [ ] **3.7 Checkable pass criteria** (M) — deterministic checks where possible ("text X visible", "screen Y reached"), and the agent's judgement only for the rest. Needs 1.8 on apps with no labels.
+- [ ] **3.8 Export the results** (S) — the requirement table as CSV or a shareable page for the supervisor or client.
 
 ## Phase 4 — Personas and device setups
 
@@ -171,7 +174,7 @@ One phone can still test many users.
 
 1. **Phase 0** — finish 0.1 and set the benchmark (0.2). Do 0.6 (SRS check) as soon as the SRS arrives, before starting Phase 1.
 2. **Phase 1.8–1.10, then 1.1–1.4, and Phase 2.1–2.3** — fix what the DROPP run exposed, a better agent, and reviewing findings in the app.
-3. **Phase 3** — scenario-based testing (V2, your proposal's headline feature).
+3. **Phase 3** — prove SRS testing on a real SRS (3.4), then long documents (3.5, 3.6).
 4. **Phase 4** — personas.
 5. **Phase 6** — record and replay (turns findings into lasting value).
 6. **Phase 11** — evaluation, running alongside from Phase 2 onwards.

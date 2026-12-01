@@ -32,7 +32,7 @@ have seen before (S1, S2...). Look at the screenshot before you decide.
 
 ## Never
 Uninstall the app, clear its data, pay or buy anything, send real messages, delete real
-data or accounts, or sign out unless the goal asks for it. Use only the test credentials
+data or accounts, or sign out unless the goal or a requirement needs it. Use only the test credentials
 you are given, and addresses like tester@example.com for anything else.
 
 ## Report issues as soon as you see them (report_issue)
@@ -72,7 +72,49 @@ def run_context(cfg: AgentStartInput) -> str:
 		)
 	if cfg.notes:
 		parts.append(f"Notes from the tester:\n{cfg.notes}")
+	testable = [r for r in cfg.requirements if r.testable]
+	if testable:
+		parts.append(requirements_brief(testable))
 	return "\n".join(parts)
+
+
+REQUIREMENTS_BRIEF = """
+## This run: check the app against its requirements (SRS)
+Your job is to decide, for each requirement below, whether the app does what it says. Exploring is only
+a means to that. For each requirement:
+1. Get to where it applies (use its "How" steps as a guide, but follow the app as it really is).
+2. Try it, then look at the result on the screen.
+3. Call requirement_result with your verdict, as soon as you have decided:
+   - pass: the app does what the requirement says (meets the "Pass if" when given).
+   - fail: the feature exists but does not do what the requirement says. Also report_issue it.
+   - missing: you looked where a user would (tabs, menus, settings, the screens the requirement names)
+     and the feature is not in the app.
+   - blocked: you could not get to it (sign-in failed, data it needs does not exist, a crash...). Say what blocked you.
+   - not_testable: it cannot be checked through the screen after all.
+   Cite the screenshot numbers that show it. One call per requirement; you may correct a verdict later.
+Judge only what you have seen. A requirement about every screen, the whole app or a time limit needs
+evidence from several screens or steps: record it near the end, not from the first screenshot.
+In this run you may sign out when a requirement needs the sign-in or sign-up screens, if you have test
+credentials to sign back in; otherwise record those requirements as blocked and say why.
+Plan your order to save actions: check requirements on the same screen together, sign in once.
+Do not stop at the first failure: a failed requirement is a result, move on to the next.
+Report other bugs you meet with report_issue as usual. Call finish when every requirement has a verdict,
+or when you run out of actions.
+
+Requirements:"""
+
+
+def requirements_brief(requirements) -> str:
+	lines = [REQUIREMENTS_BRIEF]
+	for r in requirements:
+		lines.append(f"- [{r.id}] {r.title}: {r.text}".rstrip(": "))
+		if r.how_to_test:
+			lines.append(f"  How: {r.how_to_test}")
+		if r.pass_criteria:
+			lines.append(f"  Pass if: {r.pass_criteria}")
+		if r.needs:
+			lines.append(f"  Needs: {r.needs}")
+	return "\n".join(lines)
 
 
 def _fn(name: str, description: str, properties: Dict[str, Any], required: List[str]) -> Dict[str, Any]:
@@ -135,5 +177,23 @@ TOOLS: List[Dict[str, Any]] = [
 ]
 
 
+REQUIREMENT_TOOL = _fn(
+	"requirement_result",
+	"Record your verdict on one requirement of the SRS. Does not touch the device; you keep testing after it.",
+	{
+		"id": {"type": "string", "description": "The requirement's id, exactly as listed, e.g. FR-3."},
+		"status": {"type": "string", "enum": ["pass", "fail", "missing", "blocked", "not_testable"]},
+		"summary": {"type": "string", "description": "1-2 sentences: what you did and what you saw."},
+		"screenshots": {"type": "array", "items": {"type": "integer"}, "description": "Screenshot numbers that show it."},
+	},
+	["id", "status", "summary", "screenshots"],
+)
+
+
+def tools_for(cfg: AgentStartInput) -> List[Dict[str, Any]]:
+	"""The tools of a run: requirement_result only when there are requirements to check."""
+	return TOOLS + [REQUIREMENT_TOOL] if any(r.testable for r in cfg.requirements) else TOOLS
+
+
 def tool_named(name: str) -> Optional[Dict[str, Any]]:
-	return next((t for t in TOOLS if t["function"]["name"] == name), None)
+	return next((t for t in [*TOOLS, REQUIREMENT_TOOL] if t["function"]["name"] == name), None)
