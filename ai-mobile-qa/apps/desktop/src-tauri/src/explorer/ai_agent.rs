@@ -64,6 +64,8 @@ pub struct AgentRunOptions {
 	pub app_name: Option<String>,
 	pub goal: Option<String>,
 	pub persona: Option<String>,
+	/// The persona's short name ("Large text"), saved for comparing runs.
+	pub persona_label: Option<String>,
 	pub notes: Option<String>,
 	pub email: Option<String>,
 	pub password: Option<String>,
@@ -441,15 +443,19 @@ pub async fn run_ai_agent(
 	if let Some(goal) = non_empty(&opts.goal) {
 		start["goal"] = json!(goal);
 	}
+	if let Some(label) = non_empty(&opts.persona_label) {
+		start["persona_label"] = json!(label);
+	}
 	let setup_line = (!setup_notes.is_empty()).then(|| {
 		format!(
-			"The phone is set up for this persona: {}. Judge every screen as it looks with these settings 			 (cut or overlapping text at large font sizes, untranslated text, layout mirrored for right-to-left 			 languages, contrast in dark mode).",
+			"The phone is set up for this persona: {}. Judge every screen as it looks with these settings \
+			 (cut or overlapping text at large font sizes, untranslated text, layout mirrored for right-to-left \
+			 languages, contrast in dark mode).",
 			setup_notes.join(", ")
 		)
 	});
 	match (non_empty(&opts.persona), setup_line) {
-		(Some(p), Some(l)) => start["persona"] = json!(format!("{}
-{}", p, l)),
+		(Some(p), Some(l)) => start["persona"] = json!(format!("{}\n{}", p, l)),
 		(Some(p), None) => start["persona"] = json!(p),
 		(None, Some(l)) => start["persona"] = json!(l),
 		(None, None) => {}

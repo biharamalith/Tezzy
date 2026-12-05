@@ -13,6 +13,8 @@ fn main() {
 			commands::devices::set_active_device,
 			commands::agent::run_ai_agent_cmd,
 			commands::agent::stop_ai_agent_cmd,
+			commands::runs::list_agent_runs,
+			commands::runs::group_agent_runs,
 			commands::recording::recording_start,
 			commands::recording::recording_stop,
 			commands::recording::recording_status,

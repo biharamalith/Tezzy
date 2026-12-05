@@ -112,7 +112,7 @@ One phone can still test many users.
   - the agent is told the settings, so it judges cut text, untranslated strings and right-to-left layout;
   - screen size and density stay with the phone profiles (mirror header).
 - [ ] **4.3 Persona matrix on one device** (M) — the same goal run once per chosen persona, one after another, with one combined summary of which personas hit which issue.
-- [ ] **4.4 Group duplicate issues across runs** (S) — one model call groups issues that describe the same bug.
+- [x] **4.4 Group duplicate issues across runs** (S) — *Compare runs* in the AI Agent tab: tick past runs, and one text-model call (Groq first; titles, screens and severities only, no screenshots) groups the issues that describe the same bug. Each bug shows its most severe rating and which runs / personas hit it; a click shows every original report and its screenshots. The summary is saved in `agent-runs/summaries/` as Markdown and JSON. Without a model, identical titles are merged and the app says so. Runs now save their app, goal and persona in `findings.json`; older runs are read from `report.md`. Tried on real runs: two "crash on tapping Ride tab" reports from two runs became one blocker.
 
 ## Phase 5 — Coverage engine (free exploration)
 

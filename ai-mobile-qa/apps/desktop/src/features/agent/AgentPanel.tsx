@@ -148,6 +148,7 @@ export default function AgentPanel() {
                 requirements: srs ? reqSet.requirements : undefined,
                 recordVideo: form.recordVideo,
                 deviceSetup: form.device,
+                personaLabel: PERSONAS.find((p) => p.id === form.personaId)?.label,
             });
             setResult(res);
             if (res.error) setError(res.error);

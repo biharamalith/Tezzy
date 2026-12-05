@@ -326,6 +326,8 @@ export type AgentRunOptions = {
     recordVideo?: boolean;
     /** Persona phone settings, applied before the run and restored after it. */
     deviceSetup?: DeviceSetup;
+    /** The persona's short name, saved with the run for comparing runs. */
+    personaLabel?: string;
 };
 
 /** Phone settings for a persona. Unset fields leave the phone as it is. */
@@ -394,6 +396,59 @@ export type ScreenshotTakenEvent = {
 
 export async function listenScreenshotTaken(handler: (event: ScreenshotTakenEvent) => void) {
     return listen<ScreenshotTakenEvent>("tezzy:screenshot_taken", (e) => handler(e.payload));
+}
+
+// ── Past runs, and issues grouped across runs (4.4) ──────────────────────
+
+export type RunSummary = {
+    run_id: string;
+    dir: string;
+    app_name: string;
+    persona_label: string;
+    goal: string;
+    score?: number | null;
+    findings: number;
+    actions: number;
+    model: string;
+    /** When the run finished, ms since 1970. */
+    modified_ms: number;
+    has_report: boolean;
+};
+
+export type GroupMember = {
+    run_id: string;
+    finding_id: number;
+    title: string;
+    severity: string;
+    screen: string;
+    screenshots: number[];
+};
+
+export type FindingGroup = {
+    title: string;
+    severity: "blocker" | "major" | "minor" | "cosmetic" | string;
+    category: string;
+    /** The runs that reported it, in order. */
+    runs: string[];
+    members: GroupMember[];
+};
+
+export type GroupedRuns = {
+    groups: FindingGroup[];
+    /** "model", "title" (identical titles only, no model) or "none" (nothing to group). */
+    grouped_by: string;
+    model: string;
+    note: string;
+    summary_path?: string | null;
+    runs: RunSummary[];
+};
+
+export async function invokeListAgentRuns(): Promise<RunSummary[]> {
+    return invoke<RunSummary[]>("list_agent_runs");
+}
+
+export async function invokeGroupAgentRuns(runIds: string[], name?: string): Promise<GroupedRuns> {
+    return invoke<GroupedRuns>("group_agent_runs", { runIds, name });
 }
 
 // ── Screen recording (free: Android's own screenrecord) ──────────────────

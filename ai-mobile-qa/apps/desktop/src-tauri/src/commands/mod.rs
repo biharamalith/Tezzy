@@ -9,4 +9,5 @@ pub mod display;
 pub mod explorer;
 pub mod mirror;
 pub mod requirements;
+pub mod runs;
 pub mod scrcpy;

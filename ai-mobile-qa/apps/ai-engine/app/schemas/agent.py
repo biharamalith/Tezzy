@@ -48,6 +48,8 @@ class AgentStartInput(BaseModel):
 		max_length=2000,
 	)
 	persona: Optional[str] = Field(default=None, max_length=1000)
+	# The persona's short name ("Large text"), for reports that compare runs.
+	persona_label: Optional[str] = Field(default=None, max_length=100)
 	notes: Optional[str] = Field(default=None, max_length=4000)
 	credentials: Optional[AgentCredentials] = None
 	max_actions: int = Field(default=30, ge=1, le=200)
@@ -166,6 +168,11 @@ class AgentReport(BaseModel):
 	markdown: str
 	# SRS mode: one result per requirement, in SRS order.
 	requirements: List[RequirementResult] = Field(default_factory=list)
+	# What was tested and by whom: read back when runs are compared (4.4).
+	app_name: str = ""
+	goal: str = ""
+	persona: str = ""
+	persona_label: str = ""
 
 
 class RequirementsExtractInput(BaseModel):

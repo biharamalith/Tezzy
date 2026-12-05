@@ -10,6 +10,7 @@ import SessionPanel from "../features/sessions/SessionPanel";
 import ScreenshotPanel from "../features/reports/ScreenshotPanel";
 import InspectorPanel from "../features/explorer/InspectorPanel";
 import AgentPanel from "../features/agent/AgentPanel";
+import CompareRuns from "../features/agent/CompareRuns";
 import {
     Device,
     DeviceState,
@@ -623,6 +624,9 @@ export default function Layout() {
                     }}>
                         <div style={{ flexShrink: 0 }}>
                             <AgentPanel />
+                        </div>
+                        <div style={{ flexShrink: 0 }}>
+                            <CompareRuns />
                         </div>
                         <div style={{ flexShrink: 0 }}>
                             <ScreenshotPanel />
