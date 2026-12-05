@@ -28,6 +28,7 @@
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
     --scrollbar: #2A3040;
     --scrollbar-hover: #3A4455;
+    --logo: #D898FF;                  /* the logo's own lavender */
 
     /* The frame around the panels. Dark: no frame (bars in the surface colour, panels
        edge to edge with borders). Light gives it a colour, gaps and rounded panels. */
@@ -69,6 +70,7 @@
     --shadow: 0 8px 24px rgba(31, 35, 40, 0.12);
     --scrollbar: #C2CAD5;
     --scrollbar-hover: #8C959F;
+    --logo: #8A45D6;                  /* the logo's lavender, deepened to stand out on the lavender frame */
 
     /* A lavender frame, white rounded panels in it, and a purple status bar. */
     --frame: #C4B7D7;

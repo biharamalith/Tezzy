@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-512 -512 1024 1024" width="1024" height="1024">
+  <title>Tezzy</title>
+  <g transform="rotate(-35)">
+    <path fill="#D898FF" d="M-320 -370L-130 -370L-130 30L70 30L70 220L-320 220Z M320 370L130 370L130 -30L-70 -30L-70 -220L320 -220Z"/>
+  </g>
+</svg>

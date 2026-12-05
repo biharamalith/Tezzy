@@ -11,6 +11,7 @@ import ScreenshotPanel from "../features/reports/ScreenshotPanel";
 import InspectorPanel from "../features/explorer/InspectorPanel";
 import AgentPanel from "../features/agent/AgentPanel";
 import CompareRuns from "../features/agent/CompareRuns";
+import TezzyLogo from "./TezzyLogo";
 import {
     Device,
     DeviceState,
@@ -340,18 +341,7 @@ export default function Layout() {
             }}>
                 {/* Logo */}
                 <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: narrow ? 0 : 200, flexShrink: 0 }}>
-                    <div style={{
-                        width: 30, height: 30, borderRadius: 9,
-                        background: `linear-gradient(135deg, ${ACCENT} 0%, ${T.accentStrong} 100%)`,
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        boxShadow: `0 2px 12px ${alpha(T.accent, 0.45)}`,
-                        flexShrink: 0,
-                    }}>
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={T.onAccent}
-                            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                        </svg>
-                    </div>
+                    <TezzyLogo size={30} />
                     {!narrow && (
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                             <span style={{ fontSize: 15, fontWeight: 700, color: TEXT, letterSpacing: "-0.3px" }}>Tezzy</span>
