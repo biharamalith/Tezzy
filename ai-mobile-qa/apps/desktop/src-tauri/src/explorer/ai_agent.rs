@@ -77,6 +77,10 @@ pub struct AgentRunOptions {
 	pub record_video: Option<bool>,
 	/// Persona phone settings (font size, dark mode, language...), restored after the run.
 	pub device_setup: Option<DeviceSetup>,
+	/// Bug check mode: the bug ({title, text, source, url}) to reproduce or whose fix to check.
+	pub bug_report: Option<Value>,
+	/// "reproduce" (default) or "verify_fix".
+	pub bug_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -118,6 +122,9 @@ pub struct AgentRunResult {
 	pub requirements: Option<Value>,
 	/// Screen recording of the run: run-01.mp4, run-02.mp4... (one per ~3 minutes).
 	pub videos: Vec<String>,
+	/// Bug check mode: "reproduce" or "verify_fix", and the verdict {result, summary, steps_followed, screenshots}.
+	pub bug_mode: Option<String>,
+	pub bug_verdict: Option<Value>,
 }
 
 /// The app under test: the Appium session's appPackage, else the app in front.
@@ -460,6 +467,14 @@ pub async fn run_ai_agent(
 		(None, Some(l)) => start["persona"] = json!(l),
 		(None, None) => {}
 	}
+	if let Some(bug) = opts.bug_report.as_ref().filter(|b| b.is_object()) {
+		start["bug_report"] = bug.clone();
+		let mode = match opts.bug_mode.as_deref() {
+			Some("verify_fix") => "verify_fix",
+			_ => "reproduce",
+		};
+		start["bug_mode"] = json!(mode);
+	}
 	let req_total = match &opts.requirements {
 		Some(Value::Array(list)) if !list.is_empty() => {
 			start["requirements"] = Value::Array(list.clone());
@@ -680,6 +695,8 @@ pub async fn run_ai_agent(
 		report_path: None,
 		error,
 		requirements: None,
+		bug_mode: None,
+		bug_verdict: None,
 		videos: videos.clone(),
 	};
 
@@ -694,6 +711,8 @@ pub async fn run_ai_agent(
 			result.screens_reached = u32_of(&report, "screens_reached");
 			result.findings_count = report.get("findings").and_then(Value::as_array).map_or(0, |f| f.len() as u32);
 			result.requirements = report.get("requirements").filter(|r| r.as_array().map_or(false, |a| !a.is_empty())).cloned();
+			result.bug_verdict = report.get("bug_verdict").filter(|v| v.is_object()).cloned();
+			result.bug_mode = str_of(&report, "bug_mode").filter(|m| !m.is_empty());
 			if let Some(list) = result.requirements.as_ref().and_then(Value::as_array) {
 				req_done = list.iter().filter(|r| r.get("status").and_then(Value::as_str) != Some("not_tested")).count() as u32;
 			}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { open } from "@tauri-apps/api/dialog";
+import { confirm, open } from "@tauri-apps/api/dialog";
 
 import { Requirement, invokeExtractRequirements } from "../../lib/tauri";
 import { T, alpha } from "../../app/theme";
@@ -108,6 +108,18 @@ export default function RequirementsPanel({ value, onChange, appName, disabled }
         }
     }
 
+    /** Removes the loaded SRS and its requirements, after asking: ticks and edits are lost. */
+    async function removeSrs() {
+        const what = value.source ? `"${value.source}" and its ${reqs.length} requirements` : `these ${reqs.length} requirements`;
+        const ok = await confirm(`Remove ${what}? Your ticks and edits to them will be lost.`, {
+            title: "Remove SRS", type: "warning",
+        });
+        if (!ok) return;
+        update([], { source: null, note: undefined });
+        setExpanded(new Set());
+        setError(null);
+    }
+
     function addRequirement() {
         let n = reqs.length + 1;
         while (reqs.some((r) => r.id === `R-${String(n).padStart(2, "0")}`)) n++;
@@ -152,6 +164,33 @@ export default function RequirementsPanel({ value, onChange, appName, disabled }
                 }}>
                     {reading ? "Reading..." : reqs.length ? "Load another SRS" : "Choose SRS document"}
                 </button>
+                {reqs.length > 0 && (
+                    <button onClick={removeSrs} disabled={disabled || !!reading}
+                        title="Remove this SRS" aria-label="Remove this SRS"
+                        style={{
+                            display: "flex", alignItems: "center", justifyContent: "center",
+                            width: 30, height: 30, flexShrink: 0, borderRadius: 7,
+                            border: `1px solid ${T.border}`, background: "transparent",
+                            color: disabled || reading ? T.ghost : T.muted,
+                            cursor: disabled || reading ? "default" : "pointer",
+                        }}
+                        onMouseEnter={(e) => {
+                            if (disabled || reading) return;
+                            e.currentTarget.style.color = T.error;
+                            e.currentTarget.style.borderColor = alpha(T.error, 0.45);
+                            e.currentTarget.style.background = alpha(T.error, 0.08);
+                        }}
+                        onMouseLeave={(e) => {
+                            e.currentTarget.style.color = disabled || reading ? T.ghost : T.muted;
+                            e.currentTarget.style.borderColor = T.border;
+                            e.currentTarget.style.background = "transparent";
+                        }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                            <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
+                        </svg>
+                    </button>
+                )}
             </div>
 
             {(error || value.note) && (

@@ -139,7 +139,10 @@ One phone can still test many users.
 
 ## Phase 7 — More test modes (mostly new instructions for the agent)
 
-- [ ] **7.1 Reproduce a bug** (S) — paste a bug report, or a GitHub issue (`owner/repo#123` or its URL, read with `gh`); the agent answers yes / no / unclear, with screenshots.
+- [~] **7.1 Bug check: reproduce a bug, or check that it is fixed** (S) — built, to confirm on a phone. *Bug check* mode in the AI Agent tab:
+  - **Reproduce a bug** (does it happen?) or **Check a fix** (it was fixed: is it gone?). The agent follows the report's steps and calls `bug_verdict`: reproduced / not reproduced / unclear, worded for the question (*Not fixed* / *Fixed* when checking a fix), with screenshots and the steps it followed. The verdict opens the report; with no verdict the result is *unclear*.
+  - The bug comes from pasted text (Jira, e-mail, chat, anything), a **GitHub issue** (`owner/repo#123` or its URL: the `gh` CLI when signed in, so private repos work, else GitHub's public API; comments included) or a **Trello card** URL (public boards; private ones need `TRELLO_KEY` and `TRELLO_TOKEN`, or paste the text).
+  - Not yet: a Trello card was not tried for real (no public test card); Jira or Linear links are pasted as text.
 - [ ] **7.2 Improvement report** (S) — where the persona hesitated, what it expected, what to change first.
 - [ ] **7.3 Compare two APKs** (M) — the same personas and goal on both versions, then one table: goal reached, actions taken, score, issues only in one version.
 

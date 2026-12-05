@@ -33,7 +33,16 @@ const btn = (color: string, enabled: boolean): React.CSSProperties => ({
  * Compare runs (roadmap 4.4): tick past runs, and the issues they reported are grouped
  * into distinct bugs, showing which runs (personas) hit each one.
  */
+const OPEN_KEY = "tezzy.compareRuns.open";
+
+/** Older runs were saved with the engine's default name: show them as unnamed. */
+function appLabel(name: string): string {
+    return name && name !== "the app" ? name : "Unnamed app";
+}
+
 export default function CompareRuns() {
+    // Closed by default: one header line until the tester wants it.
+    const [expanded, setExpanded] = useState(() => localStorage.getItem(OPEN_KEY) === "1");
     const [runs, setRuns] = useState<RunSummary[]>([]);
     const [picked, setPicked] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState(false);
@@ -43,6 +52,13 @@ export default function CompareRuns() {
 
     const refresh = () => invokeListAgentRuns().then(setRuns).catch((e) => setError(String(e)));
     useEffect(() => { refresh(); }, []);
+
+    function toggleExpanded() {
+        const next = !expanded;
+        setExpanded(next);
+        localStorage.setItem(OPEN_KEY, next ? "1" : "0");
+        if (next) refresh(); // a run may have finished since
+    }
 
     const toggle = (id: string) => setPicked((s) => {
         const next = new Set(s);
@@ -69,11 +85,39 @@ export default function CompareRuns() {
     const canGroup = !busy && picked.size >= 1;
 
     return (
-        <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, padding: "18px 22px", color: T.text }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 4 }}>
-                <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Compare runs</h2>
-                <button onClick={refresh} style={{ ...btn(T.muted, true), padding: "3px 10px", fontSize: 11 }}>Refresh</button>
+        <div style={{ background: T.card, border: `1px solid ${T.border}`, borderRadius: 14, color: T.text, overflow: "hidden" }}>
+            {/* Header: the whole bar opens and closes the panel */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 22px" }}>
+                <button onClick={toggleExpanded} aria-expanded={expanded} aria-controls="compare-runs-body"
+                    style={{
+                        flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10,
+                        background: "none", border: "none", padding: 0, cursor: "pointer",
+                        color: T.text, textAlign: "left",
+                    }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={T.muted} strokeWidth="2.5"
+                        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                        style={{ flexShrink: 0, transition: "transform .15s", transform: expanded ? "rotate(90deg)" : "none" }}>
+                        <polyline points="9 6 15 12 9 18" />
+                    </svg>
+                    <span style={{ fontSize: 15, fontWeight: 700 }}>Compare runs</span>
+                    <span style={{
+                        fontSize: 11, fontWeight: 600, color: T.muted, background: alpha(T.text, 0.06),
+                        borderRadius: 10, padding: "1px 8px",
+                    }}>{runs.length} past run{runs.length === 1 ? "" : "s"}</span>
+                    {!expanded && (
+                        <span style={{ fontSize: 12, color: T.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {result ? `Last result: ${result.groups.length} distinct bug${result.groups.length === 1 ? "" : "s"}`
+                                : "Merge duplicate issues across runs"}
+                        </span>
+                    )}
+                </button>
+                {expanded && (
+                    <button onClick={refresh} style={{ ...btn(T.muted, true), padding: "3px 10px", fontSize: 11 }}>Refresh</button>
+                )}
             </div>
+
+            {expanded && (
+            <div id="compare-runs-body" style={{ padding: "0 22px 18px" }}>
             <p style={{ margin: "0 0 12px", fontSize: 12, color: T.muted, lineHeight: 1.5 }}>
                 Tick runs of the same app (for example one per persona) to merge the issues that describe
                 the same bug, and see which personas hit each one. One text-model call; no screenshots are sent.
@@ -91,7 +135,7 @@ export default function CompareRuns() {
                         }}>
                             <input type="checkbox" checked={picked.has(r.run_id)} onChange={() => toggle(r.run_id)} disabled={busy} />
                             <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                <b style={{ color: T.text }}>{r.app_name || "Unnamed app"}</b>
+                                <b style={{ color: T.text }}>{appLabel(r.app_name)}</b>
                                 <span style={{ color: T.muted }}> · {r.persona_label}</span>
                             </span>
                             <span style={{ color: T.dim, whiteSpace: "nowrap" }}>{when(r.modified_ms)}</span>
@@ -147,6 +191,8 @@ export default function CompareRuns() {
                         Grouping is done by an AI from the issue titles: open the screenshots before you file a bug.
                     </div>
                 </div>
+            )}
+            </div>
             )}
         </div>
     );

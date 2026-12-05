@@ -48,6 +48,56 @@ def _requirements_section(s: AgentSession) -> List[str]:
 	return out
 
 
+# What a result means depends on the question: "does this bug happen?" or "is it fixed?"
+BUG_LABEL = {
+	"reproduce": {
+		"reproduced": "🐞 Reproduced: the bug happens",
+		"not_reproduced": "✅ Not reproduced: the app behaved correctly",
+		"unclear": "❓ Unclear: the steps could not be followed",
+	},
+	"verify_fix": {
+		"reproduced": "❌ Not fixed: the bug still happens",
+		"not_reproduced": "✅ Fixed: the bug no longer happens",
+		"unclear": "❓ Unclear: the steps could not be followed",
+	},
+}
+
+
+def bug_label(mode: str, result: str) -> str:
+	return BUG_LABEL.get(mode, BUG_LABEL["reproduce"]).get(result, result)
+
+
+def _bug_section(s: AgentSession) -> List[str]:
+	bug = s.cfg.bug_report
+	verdict = s.bug_result()
+	assert bug is not None and verdict is not None
+	question = "Is this bug fixed?" if s.cfg.bug_mode == "verify_fix" else "Does this bug happen?"
+	shots = ", ".join(f"[{n:02d}]({n:02d}.png)" for n in verdict.screenshots) or "-"
+	source = f"[{bug.source}]({bug.url})" if bug.url else bug.source
+	out = [
+		f"## Bug check: {question}",
+		"",
+		f"### {bug_label(s.cfg.bug_mode, verdict.result)}",
+		"",
+		verdict.summary or "_No explanation._",
+		"",
+		f"**Screenshots:** {shots}",
+		"",
+	]
+	if verdict.steps_followed:
+		out += ["**Steps followed**", "", verdict.steps_followed, ""]
+	text = bug.text.strip()
+	if len(text) > 3000:
+		text = text[:3000] + " [...]"
+	out += [
+		f"**The bug report** ({source}){': ' + _cell(bug.title) if bug.title else ''}",
+		"",
+		*[f"> {line}" for line in (text.splitlines() or ["(empty)"])],
+		"",
+	]
+	return out
+
+
 def render_markdown(s: AgentSession) -> str:
 	final = s.final
 	findings = s.sorted_findings()
@@ -67,9 +117,10 @@ def render_markdown(s: AgentSession) -> str:
 		f" · **Model calls:** {s.usage['model_calls']}"
 		f" ({s.usage['prompt_tokens']:,} input / {s.usage['completion_tokens']:,} output tokens)",
 		"",
-		"## Verdict",
-		"",
 	]
+	if s.cfg.bug_report:
+		out += _bug_section(s)
+	out += ["## Verdict", ""]
 	if final:
 		score = f"{final.score}/10" if final.score is not None else "no score"
 		out += [

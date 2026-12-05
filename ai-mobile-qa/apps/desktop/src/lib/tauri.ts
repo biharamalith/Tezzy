@@ -328,6 +328,9 @@ export type AgentRunOptions = {
     deviceSetup?: DeviceSetup;
     /** The persona's short name, saved with the run for comparing runs. */
     personaLabel?: string;
+    /** Bug check mode: the bug to reproduce, or whose fix to check. */
+    bugReport?: BugReport;
+    bugMode?: BugMode;
 };
 
 /** Phone settings for a persona. Unset fields leave the phone as it is. */
@@ -375,6 +378,9 @@ export type AgentRunResult = {
     requirements?: RequirementResult[] | null;
     /** Screen recording: run-01.mp4, run-02.mp4... (one file per ~3 minutes). */
     videos?: string[];
+    /** Bug check mode: what was asked, and the verdict. */
+    bug_mode?: BugMode | null;
+    bug_verdict?: BugVerdict | null;
 };
 
 export async function invokeRunAiAgent(options: AgentRunOptions): Promise<AgentRunResult> {
@@ -396,6 +402,32 @@ export type ScreenshotTakenEvent = {
 
 export async function listenScreenshotTaken(handler: (event: ScreenshotTakenEvent) => void) {
     return listen<ScreenshotTakenEvent>("tezzy:screenshot_taken", (e) => handler(e.payload));
+}
+
+// ── Bug check (7.1): reproduce a bug, or check that it is fixed ──────────
+
+/** A bug to check: pasted text, or read from a GitHub issue or Trello card. */
+export type BugReport = {
+    title: string;
+    text: string;
+    /** "text" (pasted), "github" or "trello" */
+    source: string;
+    url: string;
+};
+
+/** reproduce: does this bug happen? verify_fix: it was fixed; is it really gone? */
+export type BugMode = "reproduce" | "verify_fix";
+
+export type BugVerdict = {
+    result: "reproduced" | "not_reproduced" | "unclear";
+    summary: string;
+    steps_followed: string;
+    screenshots: number[];
+};
+
+/** Reads a bug from a GitHub issue (owner/repo#123 or its URL) or a Trello card URL. */
+export async function invokeFetchBugReport(link: string): Promise<BugReport> {
+    return invoke<BugReport>("fetch_bug_report", { link });
 }
 
 // ── Past runs, and issues grouped across runs (4.4) ──────────────────────

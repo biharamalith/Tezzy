@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod apk;
+pub mod bug_reports;
 pub mod recording;
 pub mod appearance;
 pub mod ai_engine;

@@ -23,6 +23,7 @@ from app.schemas.agent import (
 	AgentStartInput,
 	AgentStepInput,
 	AgentStepOutput,
+	BugVerdict,
 	DeviceAction,
 	RequirementResult,
 )
@@ -77,8 +78,18 @@ class AgentSession:
 				summary="Marked as not testable on the phone when the requirements were reviewed.")
 			for r in cfg.requirements if not r.testable
 		}
+		# Bug check mode.
+		self.bug_verdict: Optional[BugVerdict] = None
 
 	# ── public ────────────────────────────────────────────────────────────
+
+	def bug_result(self) -> Optional[BugVerdict]:
+		"""Bug check mode: the agent's verdict, or "unclear" when the run ended without one."""
+		if not self.cfg.bug_report:
+			return None
+		return self.bug_verdict or BugVerdict(
+			result="unclear", summary="The run ended before the agent gave a verdict on this bug.",
+		)
 
 	async def step(self, payload: AgentStepInput) -> AgentStepOutput:
 		if self.final is not None:
@@ -117,16 +128,24 @@ class AgentSession:
 			f"(still without a verdict: {', '.join(open_ids)}); do not guess about ones you did not check."
 			if open_ids else ""
 		)
+		bug_open = bool(self.cfg.bug_report) and self.bug_verdict is None
+		bug_note = (
+			" Call bug_verdict with what you found about the bug; if you could not follow its steps "
+			"to the end, the result is unclear."
+			if bug_open else ""
+		)
 		self.messages.append({
 			"role": "user",
 			"content": (
 				f"The run has ended ({reason}). First report any issue you saw and have not reported "
-				f"yet.{requirements_note} Then call finish with your summary, whether the goal was reached and a score."
+				f"yet.{requirements_note}{bug_note} Then call finish with your summary, whether the goal was reached and a score."
 			),
 		})
 		allowed = [tool_named("report_issue"), tool_named("finish")]
 		if open_ids:
 			allowed.insert(1, tool_named("requirement_result"))
+		if bug_open:
+			allowed.insert(1, tool_named("bug_verdict"))
 		try:
 			for i in range(FINAL_CALLS):
 				choice: Any = "required" if i < FINAL_CALLS - 1 else {"type": "function", "function": {"name": "finish"}}
@@ -291,6 +310,8 @@ class AgentSession:
 				self._tool_result(c["id"], self._add_finding(args, step, screen_id))
 			elif name == "requirement_result":
 				self._tool_result(c["id"], self._record_requirement(args, step))
+			elif name == "bug_verdict":
+				self._tool_result(c["id"], self._record_bug_verdict(args, step))
 			elif name == "finish":
 				self.final = AgentFinal(
 					summary=str(args.get("summary") or "")[:3000],
@@ -345,6 +366,21 @@ class AgentSession:
 		)
 		self.findings.append(finding)
 		return f"Recorded as issue #{finding.id}. Keep testing."
+
+	def _record_bug_verdict(self, args: Dict[str, Any], step: int) -> str:
+		if not self.cfg.bug_report:
+			return "Error: this run has no bug to check."
+		result = args.get("result")
+		if result not in ("reproduced", "not_reproduced", "unclear"):
+			return "Error: result must be reproduced, not_reproduced or unclear."
+		shots = [int(s) for s in (args.get("screenshots") or []) if isinstance(s, (int, float)) and 0 < int(s) <= step]
+		self.bug_verdict = BugVerdict(
+			result=result,
+			summary=str(args.get("summary") or "")[:2000],
+			steps_followed=str(args.get("steps_followed") or "")[:3000],
+			screenshots=shots or ([step] if step else []),
+		)
+		return f"Recorded: {result}. Now call finish."
 
 	def _record_requirement(self, args: Dict[str, Any], step: int) -> str:
 		rid = str(args.get("id") or "").strip()

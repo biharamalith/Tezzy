@@ -112,6 +112,9 @@ async def agent_finish(payload: AgentFinishInput) -> AgentReport:
 			goal=session.cfg.goal,
 			persona=session.cfg.persona or "",
 			persona_label=session.cfg.persona_label or "",
+			bug_report=session.cfg.bug_report,
+			bug_mode=session.cfg.bug_mode if session.cfg.bug_report else "",
+			bug_verdict=session.bug_result(),
 		)
 	_sessions.pop(payload.run_id, None)
 	return report

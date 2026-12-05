@@ -41,6 +41,28 @@ class RequirementResult(BaseModel):
 	screenshots: List[int] = Field(default_factory=list)
 
 
+class BugReport(BaseModel):
+	"""A bug to check on the phone: pasted text, or fetched from a GitHub issue or Trello card."""
+
+	title: str = Field(default="", max_length=300)
+	text: str = Field(default="", max_length=20000)
+	# "text" (pasted), "github" or "trello"
+	source: str = Field(default="text", max_length=40)
+	url: str = Field(default="", max_length=500)
+
+
+# reproduce: does this reported bug happen? verify_fix: a fix was made; is the bug gone?
+BugMode = Literal["reproduce", "verify_fix"]
+BugResult = Literal["reproduced", "not_reproduced", "unclear"]
+
+
+class BugVerdict(BaseModel):
+	result: BugResult
+	summary: str = ""
+	steps_followed: str = ""
+	screenshots: List[int] = Field(default_factory=list)
+
+
 class AgentStartInput(BaseModel):
 	app_name: str = Field(default="the app", max_length=200)
 	goal: str = Field(
@@ -58,6 +80,9 @@ class AgentStartInput(BaseModel):
 	density_dpi: int = Field(default=420, ge=80, le=1000)
 	# SRS mode: the agent checks each requirement and records a result. Empty = free exploration.
 	requirements: List[Requirement] = Field(default_factory=list, max_length=150)
+	# Bug check mode: follow this bug's steps and give a verdict.
+	bug_report: Optional[BugReport] = None
+	bug_mode: BugMode = "reproduce"
 
 
 class AgentStartOutput(BaseModel):
@@ -173,6 +198,10 @@ class AgentReport(BaseModel):
 	goal: str = ""
 	persona: str = ""
 	persona_label: str = ""
+	# Bug check mode: the bug, what was asked, and the verdict.
+	bug_report: Optional[BugReport] = None
+	bug_mode: str = ""
+	bug_verdict: Optional[BugVerdict] = None
 
 
 class RequirementsExtractInput(BaseModel):

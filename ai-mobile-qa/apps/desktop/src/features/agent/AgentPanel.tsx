@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
     AgentRunResult,
+    BugMode,
+    BugReport,
     DeviceSetup,
     AgentTurnEvent,
     UnlistenFn,
@@ -10,6 +12,7 @@ import {
 } from "../../lib/tauri";
 
 import { T, alpha } from "../../app/theme";
+import { BugCheckForm, BugVerdictCard, EMPTY_BUG } from "./BugCheck";
 import PhoneSettings from "./PhoneSettings";
 import { PERSONAS } from "./personas";
 import RequirementResults from "./RequirementResults";
@@ -77,15 +80,21 @@ const button = (color: string, disabled: boolean): React.CSSProperties => ({
     fontSize: 12, fontWeight: 600, cursor: disabled ? "default" : "pointer",
 });
 
-type Mode = "explore" | "srs";
+type Mode = "explore" | "srs" | "bug";
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
     { id: "explore", label: "Free exploration", hint: "The agent explores the app like a new user and reports what it finds." },
     { id: "srs", label: "SRS requirements", hint: "Load the app's SRS: the agent checks every requirement on the phone and reports pass, fail or missing." },
+    { id: "bug", label: "Bug check", hint: "Paste a bug or read it from GitHub or Trello: the agent follows its steps and says whether it happens, or whether a fix worked." },
 ];
 
 /** The goal sent in SRS mode: the requirements themselves are the instructions. */
 const SRS_GOAL = "Check that the app meets each requirement of its SRS listed below.";
+/** The goal sent in bug check mode: the bug report is the instruction. */
+const BUG_GOAL = {
+    reproduce: "Follow the bug report below and decide whether the bug happens.",
+    verify_fix: "Follow the bug report below and decide whether the bug is fixed.",
+} as const;
 /** Rough actions one requirement needs (navigate, act, look), to suggest a budget. */
 const ACTIONS_PER_REQUIREMENT = 8;
 const MAX_BUDGET = 200;
@@ -101,6 +110,8 @@ const END_LABEL: Record<string, string> = {
 export default function AgentPanel() {
     const [mode, setMode] = useState<Mode>("explore");
     const [reqSet, setReqSet] = useState<RequirementSet>(loadRequirementSet);
+    const [bug, setBug] = useState<BugReport>(EMPTY_BUG);
+    const [bugMode, setBugMode] = useState<BugMode>("reproduce");
     const [form, setForm] = useState<Form>(loadForm);
     const [password, setPassword] = useState("");
     const [running, setRunning] = useState(false);
@@ -130,16 +141,24 @@ export default function AgentPanel() {
 
     const toCheck = reqSet.requirements.filter((r) => r.testable).length;
     const suggestedBudget = Math.min(MAX_BUDGET, Math.max(30, Math.ceil((toCheck * ACTIONS_PER_REQUIREMENT) / 5) * 5));
-    const canStart = mode === "explore" || toCheck > 0;
+    const hasBug = (bug.title + bug.text).trim().length > 0;
+    const canStart = mode === "explore" || (mode === "srs" && toCheck > 0) || (mode === "bug" && hasBug);
+    const startHint = mode === "srs" ? "Load an SRS and tick at least one requirement first"
+        : mode === "bug" ? "Paste the bug, or read it from a GitHub issue or Trello card first" : "";
+    const startLabel = mode === "srs" ? `Check ${toCheck} requirement${toCheck === 1 ? "" : "s"}`
+        : mode === "bug" ? (bugMode === "verify_fix" ? "Check the fix" : "Reproduce the bug") : "Start agent";
 
     async function start() {
         setRunning(true); setStopping(false); setTurns([]); setLive(null); setResult(null); setError(null);
         const persona = PERSONAS.find((p) => p.id === form.personaId)?.text || undefined;
         const srs = mode === "srs";
+        const bugCheck = mode === "bug";
         try {
             const res = await invokeRunAiAgent({
                 appName: form.appName || undefined,
-                goal: srs ? SRS_GOAL : form.goal || undefined,
+                goal: srs ? SRS_GOAL : bugCheck ? BUG_GOAL[bugMode] : form.goal || undefined,
+                bugReport: bugCheck ? bug : undefined,
+                bugMode: bugCheck ? bugMode : undefined,
                 persona,
                 notes: form.notes || undefined,
                 email: form.email || undefined,
@@ -226,10 +245,14 @@ export default function AgentPanel() {
                         <textarea style={{ ...input, minHeight: 54, resize: "vertical" }} value={form.goal}
                             onChange={(e) => set("goal", e.target.value)} />
                     </div>
-                ) : (
+                ) : mode === "srs" ? (
                     <div style={{ gridColumn: "1 / -1" }}>
                         <span style={label}>Requirements (SRS)</span>
                         <RequirementsPanel value={reqSet} onChange={setReqSet} appName={form.appName} disabled={running} />
+                    </div>
+                ) : (
+                    <div style={{ gridColumn: "1 / -1" }}>
+                        <BugCheckForm bug={bug} onBug={setBug} mode={bugMode} onMode={setBugMode} disabled={running} />
                     </div>
                 )}
                 <div style={{ gridColumn: "1 / -1" }}>
@@ -271,8 +294,8 @@ export default function AgentPanel() {
                     </label>
                     {!running && (
                         <button style={button(ACCENT, !canStart)} disabled={!canStart} onClick={start}
-                            title={canStart ? "" : "Load an SRS and tick at least one requirement first"}>
-                            {mode === "srs" ? `Check ${toCheck} requirement${toCheck === 1 ? "" : "s"}` : "Start agent"}
+                            title={canStart ? "" : startHint}>
+                            {startLabel}
                         </button>
                     )}
                 </div>
@@ -348,6 +371,9 @@ export default function AgentPanel() {
                         <span>Issues: <b style={{ color: result.findings_count ? WARN : TEXT }}>{result.findings_count}</b></span>
                         <span>Actions: <b style={{ color: TEXT }}>{result.actions_taken}</b></span>
                     </div>
+                    {result.bug_verdict && (
+                        <BugVerdictCard verdict={result.bug_verdict} mode={result.bug_mode ?? "reproduce"} runDir={result.run_dir} />
+                    )}
                     {result.summary && <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5 }}>{result.summary}</p>}
                     {result.requirements && result.requirements.length > 0 && (
                         <RequirementResults results={result.requirements} runDir={result.run_dir} />
