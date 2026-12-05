@@ -58,7 +58,10 @@ Nothing else matters until the new loop works on a real phone.
 
 ## Phase 1 — Make the agent smarter and cheaper
 
-- [ ] **1.1 Know when the app is left** (S) — read the foreground package (`dumpsys window`) each step. Tell the agent when it is outside the app, and add a `relaunch_app` tool (Appium `activateApp`).
+- [~] **1.1 Know when the app is left** (S) — built, to confirm on a phone:
+  - each step Tezzy reads the app in front (`dumpsys window`) and tells the agent when it is not the app under test: the home screen (the app closed or went to the background: report it if the last action should not have left it), another app (Chrome, Google sign-in: finish that step if the flow needs it, else come back), or an Android system dialog (a permission request to answer, or "App isn't responding" to report), which does not count as leaving;
+  - a `relaunch_app` tool brings the app back as tapping its icon does (`monkey -p <package>`, state kept), offered only when the app under test is known (the Appium session's package, else the app in front at the start);
+  - a safety net: 4 steps in a row outside the app and Tezzy brings it back by itself, at most 3 times a run, and tells the agent.
 - [ ] **1.2 Keyboard awareness** (S) — read whether the keyboard is shown (`dumpsys input_method`). Tell the agent, and add a `hide_keyboard` tool. This catches "button hidden by keyboard" bugs.
 - [ ] **1.3 More gestures** (S) — `long_press(index)`, and `scroll` inside a specific list element, not only the whole screen.
 - [ ] **1.4 Cheaper screenshots** (S) — send screenshots at half resolution (Pillow in the engine) with `detail` configurable. Check tap accuracy stays within ~20 px after the change.

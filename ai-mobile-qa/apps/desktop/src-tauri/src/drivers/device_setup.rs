@@ -59,7 +59,7 @@ pub fn is_safe_locale(tag: &str) -> bool {
 	!tag.is_empty() && tag.len() <= 20 && tag.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn is_safe_package(pkg: &str) -> bool {
+pub fn is_safe_package(pkg: &str) -> bool {
 	!pkg.is_empty() && pkg.len() <= 200 && pkg.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
 }
 
@@ -91,6 +91,27 @@ pub fn parse_focused_package(dumpsys: &str) -> Option<String> {
 			let pkg = tok.split('/').next()?.trim_start_matches('{');
 			(tok.contains('/') && pkg.contains('.') && is_safe_package(pkg)).then(|| pkg.to_string())
 		})
+}
+
+/// Android's own dialogs that belong to the test (a permission request, "App isn't
+/// responding"): being in front of the app is not leaving it.
+pub fn is_system_dialog(pkg: &str) -> bool {
+	let p = pkg.to_lowercase();
+	p == "android"
+		|| ["permissioncontroller", "packageinstaller", "com.android.systemui"].iter().any(|s| p.contains(s))
+}
+
+/// Brings an app to the front, as tapping its icon does (it keeps its state).
+pub async fn relaunch(serial: &str, pkg: &str) -> Result<(), String> {
+	if !is_safe_package(pkg) {
+		return Err(format!("Invalid package name: {}", pkg));
+	}
+	let out = adb(serial, &["shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"], 20).await?;
+	if out.contains("Events injected") {
+		Ok(())
+	} else {
+		Err(format!("{} could not be opened ({})", pkg, out.lines().last().unwrap_or("").trim()))
+	}
 }
 
 pub async fn foreground_package(serial: &str) -> Option<String> {
@@ -308,6 +329,15 @@ mod tests {
 		assert_eq!(parse_night("Night mode: yes\n"), Some("yes".to_string()));
 		assert_eq!(parse_app_locales("Locales for com.x for user 0 are [en-US,fr-FR]\n"), Some("en-US,fr-FR".to_string()));
 		assert_eq!(parse_app_locales("Locales for com.x for user 0 are []\n"), Some(String::new()));
+	}
+
+	#[test]
+	fn system_dialogs_are_not_leaving_the_app() {
+		assert!(is_system_dialog("com.google.android.permissioncontroller"));
+		assert!(is_system_dialog("android")); // "App isn't responding"
+		assert!(!is_system_dialog("com.android.chrome"));
+		assert!(!is_system_dialog("com.google.android.apps.nexuslauncher"));
+		assert!(is_safe_package("com.example.app") && !is_safe_package("com.x; rm -rf"));
 	}
 
 	#[test]

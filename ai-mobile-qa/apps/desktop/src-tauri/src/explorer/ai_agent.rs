@@ -39,6 +39,11 @@ const ENTER_KEYCODE: u32 = 66;
 const MAX_RECONNECTS: u32 = 3;
 /// How long to wait for the phone to come back after each drop.
 const RECONNECT_WAIT: Duration = Duration::from_secs(90);
+/// Observations in a row outside the app under test before Tezzy brings it back by itself,
+/// and how many times a run may do that (an app that keeps leaving must not loop forever).
+const OUTSIDE_LIMIT: u32 = 4;
+const MAX_AUTO_RELAUNCHES: u32 = 3;
+
 /// Told to the agent after a reconnect, as the result of its last action.
 const RECONNECTED_NOTE: &str = "The connection to the phone dropped and was restored. \
 	Your last action may or may not have happened: look at this screen before acting.";
@@ -351,7 +356,7 @@ async fn post_step(app: &AppHandle, body: &Value) -> Result<Value, String> {
 }
 
 /// Executes one engine action. Returns the result the agent reads on its next turn.
-async fn execute(app: &AppHandle, session_id: &str, serial: &str, action: &Value) -> String {
+async fn execute(app: &AppHandle, session_id: &str, serial: &str, action: &Value, app_package: Option<&str>) -> String {
 	let int = |k: &str| action.get(k).and_then(Value::as_i64).map(|v| v as i32);
 	let flag = |k: &str| action.get(k).and_then(Value::as_bool).unwrap_or(false);
 
@@ -387,6 +392,10 @@ async fn execute(app: &AppHandle, session_id: &str, serial: &str, action: &Value
 			}
 		}
 		"back" => appium_client::back(app, session_id, None).await,
+		"relaunch" => match app_package {
+			Some(pkg) => device_setup::relaunch(serial, pkg).await,
+			None => Err("the app under test is not known".to_string()),
+		},
 		"wait" => {
 			let ms = action.get("duration_ms").and_then(Value::as_u64).unwrap_or(1000).clamp(200, 10_000);
 			tokio::time::sleep(Duration::from_millis(ms)).await;
@@ -428,13 +437,19 @@ pub async fn run_ai_agent(
 	let (screen_w, screen_h) = get_screen_size(&serial).await.unwrap_or((1080, 1920));
 	let density = device_signals::screen_density(&serial).await;
 
+	// The app under test: to tell the agent when another app is in front, and to bring it back.
+	let target_pkg = app_under_test(&serial).await;
+	if target_pkg.is_none() {
+		emit_log(app, LogLevel::Warn, "[agent] could not tell which app is under test (open it on the phone first): \
+			the agent will not be warned when it leaves the app").ok();
+	}
+
 	// Persona phone settings. The guard puts the phone back if the run ends early.
 	let mut setup_guard: Option<RestoreGuard> = None;
 	let mut setup_notes: Vec<String> = Vec::new();
 	if let Some(setup) = opts.device_setup.as_ref().filter(|s| !s.is_empty()) {
-		let pkg = app_under_test(&serial).await;
 		setup_guard = Some(RestoreGuard::new());
-		match device_setup::apply(&serial, setup, pkg.as_deref()).await {
+		match device_setup::apply(&serial, setup, target_pkg.as_deref()).await {
 			Ok(notes) => setup_notes = notes,
 			Err(e) => {
 				emit_log(app, LogLevel::Warn, format!("[agent] phone settings not applied: {}", e)).ok();
@@ -481,6 +496,9 @@ pub async fn run_ai_agent(
 			_ => "reproduce",
 		};
 		start["bug_mode"] = json!(mode);
+	}
+	if let Some(pkg) = &target_pkg {
+		start["app_package"] = json!(pkg);
 	}
 	let req_total = match &opts.requirements {
 		Some(Value::Array(list)) if !list.is_empty() => {
@@ -541,6 +559,9 @@ pub async fn run_ai_agent(
 	let mut error: Option<String> = None;
 	let mut reconnects: u32 = 0;
 	let mut req_done: u32 = 0;
+	// Observations in a row with another app (or the home screen) in front of the app under test.
+	let mut outside_streak: u32 = 0;
+	let mut auto_relaunches: u32 = 0;
 
 	while step < max_actions + EXTRA_STEPS {
 		if STOP_REQUESTED.load(Ordering::Relaxed) {
@@ -586,6 +607,41 @@ pub async fn run_ai_agent(
 		if !crash_log.is_empty() {
 			emit_log(app, LogLevel::Warn, format!("[agent] {} crash log line(s) at step {}", crash_log.len(), step)).ok();
 		}
+
+		// Which app is in front. A run stuck outside the app under test is brought back.
+		let front = device_setup::foreground_package(&serial).await;
+		match (&target_pkg, &front) {
+			(Some(target), Some(f)) if f != target && !device_setup::is_system_dialog(f) => outside_streak += 1,
+			_ => outside_streak = 0,
+		}
+		if outside_streak >= OUTSIDE_LIMIT && auto_relaunches < MAX_AUTO_RELAUNCHES {
+			if let Some(target) = &target_pkg {
+				auto_relaunches += 1;
+				emit_log(app, LogLevel::Warn, format!(
+					"[agent] outside {} for {} steps ({} in front): bringing it back ({} of {})",
+					target, outside_streak, front.as_deref().unwrap_or("?"), auto_relaunches, MAX_AUTO_RELAUNCHES
+				)).ok();
+				let relaunched = device_setup::relaunch(&serial, target).await;
+				let note = match &relaunched {
+					Ok(()) => format!(
+						"Tezzy brought the app under test back to the front: another app (or the home screen) \
+						 had been in front for {} steps.", outside_streak),
+					Err(e) => format!(
+						"Tezzy tried to bring the app back after {} steps outside it, but failed: {}",
+						outside_streak, truncate(e, 160)),
+				};
+				outside_streak = 0;
+				last_result = Some(match last_result.take() {
+					Some(prev) => format!("{} | {}", prev, note),
+					None => note,
+				});
+				if relaunched.is_ok() {
+					tokio::time::sleep(Duration::from_millis(1500)).await;
+					step -= 1; // this step's screenshot is taken again, with the app in front
+					continue;
+				}
+			}
+		}
 		emit_turn(app, AgentTurnEvent {
 			run_id: run_id.clone(), step, max_actions, actions_taken, status: "observing".to_string(),
 			action: None, thought: None, screen_id: None, new_screen: false, findings_count,
@@ -599,6 +655,7 @@ pub async fn run_ai_agent(
 			"screenshot_b64": shot_b64,
 			"elements": elements,
 			"crash_log": crash_log,
+			"foreground_package": front,
 			"last_action_result": last_result,
 		});
 		let resp = match post_step(app, &body).await {
@@ -648,7 +705,7 @@ pub async fn run_ai_agent(
 			action: Some(label), thought, screen_id, new_screen, findings_count, screenshot: shot_path, requirements_done: req_done, requirements_total: req_total,
 		});
 
-		let mut result = execute(app, &session_id, &serial, &action).await;
+		let mut result = execute(app, &session_id, &serial, &action, target_pkg.as_deref()).await;
 		if result != "ok" {
 			emit_log(app, LogLevel::Warn, format!("[agent] action {}", result)).ok();
 			if !appium_client::is_session_alive(&session_id, None).await {

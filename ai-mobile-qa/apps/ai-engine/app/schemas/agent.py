@@ -83,6 +83,9 @@ class AgentStartInput(BaseModel):
 	# Bug check mode: follow this bug's steps and give a verdict.
 	bug_report: Optional[BugReport] = None
 	bug_mode: BugMode = "reproduce"
+	# The app under test's package. Known: the agent is told when another app is in front,
+	# and gets relaunch_app to bring it back.
+	app_package: Optional[str] = Field(default=None, max_length=200)
 
 
 class AgentStartOutput(BaseModel):
@@ -118,9 +121,11 @@ class AgentStepInput(BaseModel):
 	elements: List[UiElementIn] = Field(default_factory=list)
 	crash_log: List[str] = Field(default_factory=list)
 	last_action_result: Optional[str] = Field(default=None, max_length=2000)
+	# The package of the app in front of the phone, read each step (None: could not tell).
+	foreground_package: Optional[str] = Field(default=None, max_length=200)
 
 
-ActionType = Literal["tap", "swipe", "type_text", "back", "wait"]
+ActionType = Literal["tap", "swipe", "type_text", "back", "wait", "relaunch"]
 
 
 class DeviceAction(BaseModel):

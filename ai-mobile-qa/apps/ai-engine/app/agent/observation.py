@@ -204,6 +204,31 @@ def format_elements(elements: List[Element]) -> str:
 	return "\n".join(lines)
 
 
+SYSTEM_DIALOG_PACKAGES = ("permissioncontroller", "packageinstaller", "com.android.systemui", "com.android.settings.intelligence")
+
+
+def front_app_note(app_package: Optional[str], front: Optional[str]) -> Tuple[Optional[str], bool]:
+	"""What to tell the agent about the app in front, and whether it is outside the app under test.
+
+	A system dialog (a permission request, "App isn't responding") belongs to the test: it is
+	answered, not escaped. The home screen means the app closed or went to the background.
+	"""
+	if not app_package or not front or front == app_package:
+		return None, False
+	f = front.lower()
+	if f == "android" or any(s in f for s in SYSTEM_DIALOG_PACKAGES):
+		return (f"An Android system dialog is in front ({front}). If it asks for a permission, answer it as the "
+				"persona would. If it says the app is not responding or has stopped, report that as a major issue "
+				"(or a blocker if it keeps happening)."), False
+	if "launcher" in f or f.endswith(".home") or "trebuchet" in f:
+		return (f"You are OUTSIDE the app under test: the home screen is in front ({front}). If your last action "
+				f"should not have left {app_package}, the app may have closed or crashed: report it. Call relaunch_app "
+				"to bring the app back."), True
+	return (f"You are OUTSIDE the app under test: another app is in front ({front}). If the flow needs it (Google "
+			f"sign-in, a share sheet, the browser for a link) finish that step; otherwise press_back or call "
+			f"relaunch_app to return to {app_package}."), True
+
+
 def crash_lines(lines: Sequence[str]) -> List[str]:
 	"""The meaningful part of a logcat crash buffer: the exception and its first frames."""
 	keep = [l.rstrip() for l in lines if l.strip() and not l.startswith("-----")]

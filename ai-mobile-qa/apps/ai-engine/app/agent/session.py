@@ -80,6 +80,8 @@ class AgentSession:
 		}
 		# Bug check mode.
 		self.bug_verdict: Optional[BugVerdict] = None
+		# Observations made while another app was in front (1.1).
+		self.outside_steps = 0
 
 	# ── public ────────────────────────────────────────────────────────────
 
@@ -204,6 +206,11 @@ class AgentSession:
 		where = (f"NEW screen {screen_id}" if is_new
 			else f"screen {screen_id}, first seen at step {self.screens.first_step(screen_id)}")
 		lines.append(f"This is {where}. Screens reached so far: {len(self.screens.screens)}.")
+		front_note, outside = obs.front_app_note(self.cfg.app_package, p.foreground_package)
+		if front_note:
+			lines.append(front_note)
+		if outside:
+			self.outside_steps += 1
 		if unchanged:
 			lines.append("The UI tree did not change after your last action.")
 		if self._unchanged_streak >= 2:
@@ -455,6 +462,10 @@ class AgentSession:
 			), None
 		if name == "press_back":
 			return DeviceAction(type="back", label="back"), None
+		if name == "relaunch_app":
+			if not self.cfg.app_package:
+				return None, "the app under test is not known in this run, so it cannot be relaunched: use press_back."
+			return DeviceAction(type="relaunch", label=f"relaunch {self.cfg.app_package}"), None
 		if name == "wait":
 			try:
 				secs = min(max(float(a.get("seconds") or 1), 0.5), 10.0)

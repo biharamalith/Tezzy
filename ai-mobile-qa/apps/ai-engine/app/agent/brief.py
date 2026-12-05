@@ -13,8 +13,10 @@ signals: crash log lines, an accessibility check, and whether this is a screen y
 have seen before (S1, S2...). Look at the screenshot before you decide.
 
 ## How to act
-- Call exactly ONE device tool per turn: tap_element, tap_xy, swipe, type_text, press_back
-  or wait. You will see the new screen on the next turn.
+- Call exactly ONE device tool per turn: tap_element, tap_xy, swipe, type_text, press_back,
+  wait or relaunch_app. You will see the new screen on the next turn.
+- Stay in the app under test. When you are told another app or the home screen is in front,
+  get back (press_back, or relaunch_app) unless that app is part of the step you are testing.
 - Prefer tap_element with the element's index. Use tap_xy only for things missing from the
   list (icons drawn by Flutter, games, canvases). Coordinates are device pixels.
 - To type, tap the field first, then call type_text on the next turn.
@@ -178,7 +180,7 @@ def _fn(name: str, description: str, properties: Dict[str, Any], required: List[
 
 _WHY = {"type": "string", "description": "One short sentence: what you expect this to do."}
 
-DEVICE_TOOLS = {"tap_element", "tap_xy", "swipe", "type_text", "press_back", "wait"}
+DEVICE_TOOLS = {"tap_element", "tap_xy", "swipe", "type_text", "press_back", "wait", "relaunch_app"}
 
 TOOLS: List[Dict[str, Any]] = [
 	_fn("tap_element", "Tap the centre of an element from the numbered list.",
@@ -246,10 +248,21 @@ BUG_TOOL = _fn(
 )
 
 
+RELAUNCH_TOOL = _fn(
+	"relaunch_app",
+	"Bring the app under test back to the front (as tapping its icon does: it keeps its state). "
+	"Use it when another app or the home screen is in front and Back does not return.",
+	{"why": _WHY},
+	["why"],
+)
+
+
 def tools_for(cfg: AgentStartInput) -> List[Dict[str, Any]]:
-	"""The tools of a run: requirement_result when there are requirements to check,
-	bug_verdict when there is a bug to check."""
+	"""The tools of a run: relaunch_app when the app under test is known, requirement_result
+	when there are requirements to check, bug_verdict when there is a bug to check."""
 	tools = list(TOOLS)
+	if cfg.app_package:
+		tools.append(RELAUNCH_TOOL)
 	if any(r.testable for r in cfg.requirements):
 		tools.append(REQUIREMENT_TOOL)
 	if cfg.bug_report:
@@ -258,4 +271,4 @@ def tools_for(cfg: AgentStartInput) -> List[Dict[str, Any]]:
 
 
 def tool_named(name: str) -> Optional[Dict[str, Any]]:
-	return next((t for t in [*TOOLS, REQUIREMENT_TOOL, BUG_TOOL] if t["function"]["name"] == name), None)
+	return next((t for t in [*TOOLS, RELAUNCH_TOOL, REQUIREMENT_TOOL, BUG_TOOL] if t["function"]["name"] == name), None)
