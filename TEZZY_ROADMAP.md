@@ -1,6 +1,6 @@
 # Tezzy Roadmap — Task List
 
-**Written:** 26 November 2026 · **Updated:** 30 November 2026
+**Written:** 26 November 2026 · **Updated:** 1 December 2026
 **Based on:** the comparison with `mobile-agent-testers` (open source, MIT), `TEZZY_PROJECT_STATUS.md`, and the single AI Agent now on `main` (`28face2`).
 
 ## Where Tezzy should win
@@ -9,6 +9,7 @@
 
 - watch live, and step in when needed;
 - test the app against its own SRS: every requirement checked on the phone, with evidence (Phase 3);
+- checks an emulator in CI cannot do: network off, app lifecycle, real performance (Phase 12);
 - truly local-first;
 - bugs turned into repeatable tests.
 
@@ -68,11 +69,17 @@ Nothing else matters until the new loop works on a real phone.
 - [ ] **1.8 Tell screens apart on apps with no labels** (S) — screens are identified by their element text, so a Flutter app with no accessibility labels reports "Screens reached: 1" after visiting ~10 screens. When the element list is empty, fingerprint the screenshot instead (perceptual hash).
 - [ ] **1.9 File every failure as an issue** (S) — on DROPP the agent saw "Unable to load complaints" and only mentioned it in the summary. Tell it to report error screens and failed loads with `report_issue`, and add a check that flags error-looking summaries with no matching issue.
 - [ ] **1.10 Find the cause of mid-run Appium drops** (S) — on DROPP the UiAutomator2 server restarted twice, right after tapping *Account* and *Submit Complaint*, with USB stable both times. Auto-reconnect covers it, but each drop costs a step. Capture the Appium server log during a run to find the cause.
-
-## Phase 2 — Review findings inside the app (human-in-the-loop)
-
-This is the main advantage over a CI tool: nobody can step in there.
-
+- [~] **1.11 Lessons from `mobile-agent-testers`' brief** (S) — built, to confirm on a phone:
+  - before reporting that a setting does nothing, leave the screen it changes and open it again *(already in the brief)*;
+  - a blocked step is a finding, not the end: change one thing at a time (another e-mail, lower case, a longer password, scroll, another button), at most 4 attempts *(examples added)*;
+  - the accessibility check skips the width or height of an element that is cut by the screen edge or by a scrolling list around it, which removes false "small target" alarms *(done, with tests)*.
+- [~] **1.12 Screen recording** (S) — built, to confirm on a phone. Free: Android's own `screenrecord`, at half resolution.
+  - **Recording bar** under the phone mirror: Record, then Stop any time, with a timer. Recordings made by hand go to `recordings/rec-<date-time>/part-01.mp4`...
+  - **Agent runs** with *Record screen* on start a recording by themselves; the same bar can pause or stop it. Parts go to the run folder as `run-01.mp4`..., linked from the report and the app. A run never stops a recording you started by hand. You can stop a run's recording early from the bar.
+  - `screenrecord` stops at 3 minutes, so a new part starts every 170 s. Joining the parts into one file would need ffmpeg.
+  - No Pause: `screenrecord` cannot pause, and stopping and restarting parts only looked like one, so it was left out.
+  - A phone that cannot record never fails the run.
+- [ ] **1.13 Clear reasons when a run ends** (S) — today a failed run only says "error". Name the cause: rate limit, no API credit, key refused, model overloaded, network down, with what to do next (wait, switch provider, check the key). Shown in the app and the report. *(From `mobile-agent-testers`' agent status.)*
 - [ ] **2.1 Run history** (M) — list past runs from `agent-runs/` with date, app, score, issue counts.
 - [ ] **2.2 Report viewer** (M) — show each issue with its screenshots side by side, and the step timeline. Clicking a step shows that screenshot.
 - [ ] **2.3 Confirm / reject findings** (S) — mark each issue *confirmed*, *false positive* or *won't fix*; saved in `findings.json`. The false-positive rate becomes a measured number.
@@ -100,12 +107,14 @@ One phone can still test many users.
 - [ ] **4.1 Persona format** (S) — JSON with profile, goal, language, font scale, dark mode, display size. Ship 8–10 built-in personas. (Today the AI Agent tab has 4 personas as plain text.)
 - [ ] **4.2 Apply the device setup before a run, restore it after** (M) —
   - `settings put system font_scale`, `cmd uimode night`, app language (`cmd locale` on Android 13+), `wm density`.
+  - High-contrast text (`settings put secure high_text_contrast_enabled 1`) and animations off (`settings put global animator_duration_scale 0`, and the transition and window scales), as optional persona switches.
   - Always restore, even if the run fails.
 - [ ] **4.3 Persona matrix on one device** (M) — the same goal run once per chosen persona, one after another, with one combined summary of which personas hit which issue.
 - [ ] **4.4 Group duplicate issues across runs** (S) — one model call groups issues that describe the same bug.
 
 ## Phase 5 — Coverage engine (free exploration)
 
+- [ ] **4.5 GPS location per persona** (S) — each persona can carry a location. On an emulator: `adb emu geo fix <lon> <lat>`. On a real phone this needs a mock-location app chosen in Developer options, so show how when none is set. For apps that depend on where the user is.
 - [ ] **5.1 Rule-based crawler** (L) — a free, no-AI explorer. The old rule-based Smoke Check was removed in `fed8fbf`; this replaces it with a better design:
   - depth-first exploration that fills forms with test values and taps each control once;
   - comes back with Back, or restarts the app when Back doesn't return;
@@ -114,9 +123,12 @@ One phone can still test many users.
   - Costs nothing to run.
 - [ ] **5.2 Hybrid exploration** (M) — crawler first; call the agent only for screens it cannot pass, such as forms that need real data. (Based on LLMDroid, FSE 2025.)
 - [ ] **5.3 Screen map** (L) — a graph of every screen reached and the transitions between them, with screens no run reached marked.
+  - one card per screen with its screenshot, the findings seen there and the runs that came;
+  - a heat map of the taps on each screen (as in `mobile-agent-testers`' dashboard).
 
 ## Phase 6 — Every bug becomes a repeatable test
 
+- [ ] **5.4 "Map every screen" mode** (S) — an agent mode with its own instructions: open every screen once, breadth-first, report the list of screens, and chase no goal. Cheaper than a full test and it feeds the screen map (5.3). Until the crawler (5.1) exists, this is how the map gets its screens.
 - [ ] **6.1 Record a trace** (M) — store each agent action by element identity (resource-id, text, description, position among elements with the same name), not by coordinates. Typed text goes in a separate params file. On apps with no labels, store the tap position plus a screenshot crop of the target.
 - [ ] **6.2 Replay with no AI** (M) — replay a trace through Appium. Report pass, or the step it stopped at and what the screen showed.
 - [ ] **6.3 Finding → check** (M) — turn a confirmed issue into a check ("element visible / not visible"). The replay stays red until the bug is fixed, then guards against it coming back.
@@ -125,7 +137,7 @@ One phone can still test many users.
 
 ## Phase 7 — More test modes (mostly new instructions for the agent)
 
-- [ ] **7.1 Reproduce a bug** (S) — paste a bug report; the agent answers yes / no / unclear, with screenshots.
+- [ ] **7.1 Reproduce a bug** (S) — paste a bug report, or a GitHub issue (`owner/repo#123` or its URL, read with `gh`); the agent answers yes / no / unclear, with screenshots.
 - [ ] **7.2 Improvement report** (S) — where the persona hesitated, what it expected, what to change first.
 - [ ] **7.3 Compare two APKs** (M) — the same personas and goal on both versions, then one table: goal reached, actions taken, score, issues only in one version.
 
@@ -140,6 +152,7 @@ One phone can still test many users.
 
 ## Phase 9 — Scale and CI
 
+- [ ] **8.5 Block analytics and ads during tests** (S, emulator only) — test runs should not count as real users in the app's stats. On an emulator started with `-writable-system`, add the hosts to `/etc/hosts` (as `mobile-agent-testers` does with `block_hosts`). A normal phone cannot be changed this way: say so in the UI, and suggest a test build with analytics off.
 - [ ] **9.1 Several devices at once** (L) — replace the single global device and session with one per run. Run personas in parallel on 2+ phones or emulators.
 - [ ] **9.2 Headless command line** (M) — `tezzy run --apk app.apk --goal "..." --persona ...` with no UI, for CI and scripts.
 - [ ] **9.3 CI for the repo** (S) — GitHub Actions running `cargo check`/`cargo test`, `pytest` and `vitest` on every push.
@@ -165,8 +178,21 @@ One phone can still test many users.
   - agent alone vs hybrid (5.2);
   - cloud model vs local model (8.1);
   - Tezzy's demo-app recall vs the published `mobile-agent-testers` result (9 of 11);
+  - bugs found only by the Phase 12 checks (network, lifecycle, performance, layout), which an emulator in CI does not run;
   - optionally, the old LangGraph chain vs the single agent, run from commit `4d9acb7`.
 - [ ] **11.4 Write-up** (M) — results chapter with tables and screenshots. Be honest about limits: the agent can misread screens (on DROPP qwen reported a "clipped layout" that was not there), and two runs never follow the same path.
+
+## Phase 12 — Real-phone checks (what an emulator in CI cannot do)
+
+`mobile-agent-testers` runs on emulators that nobody watches. Its brief asks agents to check "no network" states, but they cannot turn the network off, and "data lost after a relaunch" was found only by chance. Tezzy controls a real phone, so it can test these on purpose.
+
+- [ ] **12.1 Network tools** (S) — agent tools `set_network(wifi|data|off)` (`svc wifi`, `svc data`; airplane mode where the phone allows it). The brief asks the agent to load a screen offline and check for an error message, not a crash or a blank screen. Always restore the network at the end of a run, even when it fails.
+- [ ] **12.2 Lifecycle tools** (S–M) — `background_and_return` (Home, wait, reopen), `rotate` (`settings put system user_rotation`, restored after), and `relaunch_app` (shared with 1.1). The agent checks that typed data, the screen and a signed-in state survive each one.
+- [ ] **12.3 Performance on a real device** (M) — per run: cold start time (`am start -W`); per screen: dropped frames (`dumpsys gfxinfo <pkg> reset` before each step) and memory (`dumpsys meminfo`). The report gets a "slow screens" section; thresholds flag the worst.
+- [ ] **12.4 Deterministic layout and contrast checks** (M) — no model, no false positives from misreading:
+  - elements that overlap, run off the screen, or show text ending in "…";
+  - text contrast measured from the screenshot pixels inside each text element (WCAG 4.5:1), which catches grey-on-white labels.
+  Shown next to the accessibility check; the agent confirms on the screenshot before reporting, as today.
 
 ---
 
@@ -175,7 +201,7 @@ One phone can still test many users.
 1. **Phase 0** — finish 0.1 and set the benchmark (0.2). Do 0.6 (SRS check) as soon as the SRS arrives, before starting Phase 1.
 2. **Phase 1.8–1.10, then 1.1–1.4, and Phase 2.1–2.3** — fix what the DROPP run exposed, a better agent, and reviewing findings in the app.
 3. **Phase 3** — prove SRS testing on a real SRS (3.4), then long documents (3.5, 3.6).
-4. **Phase 4** — personas.
+4. **Phase 4 and Phase 12** — personas with real device setups, and the real-phone checks; together they are where Tezzy beats an emulator fleet.
 5. **Phase 6** — record and replay (turns findings into lasting value).
 6. **Phase 11** — evaluation, running alongside from Phase 2 onwards.
 7. Phases 5, 7, 8, 9 and 10 as time allows. Do 8.3 and 10.1 early if anyone else will run Tezzy.

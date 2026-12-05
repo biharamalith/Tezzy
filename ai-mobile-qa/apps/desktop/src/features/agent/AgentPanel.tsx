@@ -50,6 +50,7 @@ type Form = {
     notes: string;
     email: string;
     maxActions: number;
+    recordVideo: boolean;
 };
 
 const DEFAULT_FORM: Form = {
@@ -59,6 +60,7 @@ const DEFAULT_FORM: Form = {
     notes: "",
     email: "",
     maxActions: 30,
+    recordVideo: true,
 };
 
 function loadForm(): Form {
@@ -156,6 +158,7 @@ export default function AgentPanel() {
                 password: password || undefined,
                 maxActions: form.maxActions,
                 requirements: srs ? reqSet.requirements : undefined,
+                recordVideo: form.recordVideo,
             });
             setResult(res);
             if (res.error) setError(res.error);
@@ -263,7 +266,13 @@ export default function AgentPanel() {
                         </div>
                     )}
                 </div>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 8, justifyContent: "flex-end" }}>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 12, justifyContent: "flex-end" }}>
+                    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: MUTED, cursor: "pointer", marginBottom: 8 }}
+                        title="Saves a video of the phone's screen in the run folder (free). Stop it any time from the recording bar under the phone mirror.">
+                        <input type="checkbox" checked={form.recordVideo}
+                            onChange={(e) => set("recordVideo", e.target.checked)} />
+                        Record screen
+                    </label>
                     {!running && (
                         <button style={button(ACCENT, !canStart)} disabled={!canStart} onClick={start}
                             title={canStart ? "" : "Load an SRS and tick at least one requirement first"}>
@@ -350,6 +359,14 @@ export default function AgentPanel() {
                     {result.report_path && (
                         <div style={{ fontSize: 11, color: DIM }}>
                             Report: <code style={{ color: MUTED, userSelect: "all" }}>{result.report_path}</code>
+                        </div>
+                    )}
+                    {result.videos && result.videos.length > 0 && (
+                        <div style={{ fontSize: 11, color: DIM, marginTop: 4 }}>
+                            Screen recording{result.videos.length > 1 ? ` (${result.videos.length} parts)` : ""}:{" "}
+                            {result.videos.map((v) => (
+                                <code key={v} style={{ color: MUTED, userSelect: "all", marginRight: 8 }}>{v}</code>
+                            ))}
                         </div>
                     )}
                     <div style={{ fontSize: 11, color: DIM, marginTop: 4 }}>

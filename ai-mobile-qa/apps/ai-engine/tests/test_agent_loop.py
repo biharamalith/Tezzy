@@ -229,3 +229,21 @@ def test_screen_identity_ignores_counters_and_positions():
 	assert screens.locate(a, 1, "Inbox") == ("S1", True)
 	assert screens.locate(b, 2, "Inbox") == ("S1", False)
 	assert screens.locate(obs.signature(parsed(LOGIN)), 3, "Login") == ("S2", True)
+
+
+def test_rows_cut_by_a_scrolling_list_are_not_small_targets():
+	rows = [
+		{**el("", "androidx.recyclerview.widget.RecyclerView", "[0,300][1080,1800]", clickable=False), "scrollable": True},
+		el("Half-scrolled row", bounds="[0,300][1080,340]"),   # 40 px tall: cut by the list's top
+		el("Tiny", bounds="[500,1000][560,1060]"),             # 60 px inside the list: really small
+	]
+	notes = obs.accessibility_notes(parsed(rows), 420, 1080, 2400)
+	small = next(n for n in notes if "under 48dp" in n)
+	assert small.startswith("1 touch target") and "23x23dp" in small
+
+
+def test_a_button_cut_by_the_screen_bottom_is_not_flagged():
+	rows = [el("Next", bounds="[100,2370][980,2400]")]  # only 30 px visible above the edge
+	assert not any("under 48dp" in n for n in obs.accessibility_notes(parsed(rows), 420, 1080, 2400))
+	# Without the screen size the old behaviour stays: it is flagged.
+	assert any("under 48dp" in n for n in obs.accessibility_notes(parsed(rows), 420))

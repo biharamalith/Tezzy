@@ -10,6 +10,7 @@ import {
 
 import { T, alpha } from "../../app/theme";
 import PhoneProfileSelect, { useScreenProfile } from "./PhoneProfileSelect";
+import RecordingBar from "./RecordingBar";
 
 /** Width / height of a typical phone, until the real screen size is known. */
 const DEFAULT_ASPECT = 9 / 20;
@@ -192,6 +193,8 @@ export default function MirrorPanel({ serial, onFitWidth }: {
                     {busy ? "..." : running ? "Stop" : "Start"}
                 </button>
             </div>
+
+            <RecordingBar serial={serial} />
 
             <div ref={slot} style={{
                 flex: 1, minHeight: 0, overflow: "hidden",

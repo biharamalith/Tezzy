@@ -103,18 +103,38 @@ def parse_elements(raw: Sequence[UiElementIn]) -> List[Element]:
 	return out
 
 
-def accessibility_notes(elements: List[Element], density_dpi: int) -> List[str]:
+EDGE_PX = 2  # an element this close to an edge is treated as cut by it
+
+
+def _cut_axes(e: Element, lists: List[Element], screen_w: int, screen_h: int) -> Tuple[bool, bool]:
+	"""Whether e's width / height is cut by the screen edge or by a scrolling list around it.
+
+	A row half scrolled out of a list, or a button under the screen edge, measures small
+	but is not: the check skips the axis that is cut.
+	"""
+	boxes = [(0, 0, screen_w, screen_h)] if screen_w and screen_h else []
+	boxes += [(l.x1, l.y1, l.x2, l.y2) for l in lists if l.contains(e)]
+	w_cut = any(e.x1 <= x1 + EDGE_PX or e.x2 >= x2 - EDGE_PX for x1, _, x2, _ in boxes)
+	h_cut = any(e.y1 <= y1 + EDGE_PX or e.y2 >= y2 - EDGE_PX for _, y1, _, y2 in boxes)
+	return w_cut, h_cut
+
+
+def accessibility_notes(elements: List[Element], density_dpi: int, screen_w: int = 0, screen_h: int = 0) -> List[str]:
 	"""Deterministic checks. The agent confirms them on the screenshot before reporting."""
 	unnamed, small = [], []
 	named = [e for e in elements if e.name]
+	lists = [e for e in elements if e.kind == "list"]
 	scale = 160.0 / max(density_dpi, 80)
 	for e in elements:
 		if not (e.clickable or e.kind == "field"):
 			continue
 		if not e.name and not any(e.contains(n) for n in named):
 			unnamed.append(e.index)
+		if not e.clickable:
+			continue
 		w_dp, h_dp = (e.x2 - e.x1) * scale, (e.y2 - e.y1) * scale
-		if e.clickable and min(w_dp, h_dp) < MIN_TARGET_DP:
+		w_cut, h_cut = _cut_axes(e, lists, screen_w, screen_h)
+		if (w_dp < MIN_TARGET_DP and not w_cut) or (h_dp < MIN_TARGET_DP and not h_cut):
 			small.append(f"[{e.index}] {round(w_dp)}x{round(h_dp)}dp")
 	notes = []
 	if unnamed:

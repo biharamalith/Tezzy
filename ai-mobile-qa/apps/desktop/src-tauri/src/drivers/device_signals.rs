@@ -11,7 +11,7 @@ use crate::drivers::adb::is_valid_serial;
 
 const MAX_CRASH_LINES: usize = 40;
 
-async fn adb(serial: &str, args: &[&str], timeout_s: u64) -> Result<String, String> {
+pub(crate) async fn adb(serial: &str, args: &[&str], timeout_s: u64) -> Result<String, String> {
 	if !is_valid_serial(serial) {
 		return Err(format!("Invalid device serial: {}", serial));
 	}

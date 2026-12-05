@@ -200,7 +200,7 @@ class AgentSession:
 			)
 		lines.append("\nElements (tap by index; centres in device pixels):")
 		lines.append(obs.format_elements(elements))
-		a11y = obs.accessibility_notes(elements, self.cfg.density_dpi)
+		a11y = obs.accessibility_notes(elements, self.cfg.density_dpi, self.cfg.screen_width, self.cfg.screen_height)
 		if a11y:
 			lines.append("\nAccessibility check (confirm on the screenshot):\n- " + "\n- ".join(a11y))
 		if crash:

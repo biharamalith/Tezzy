@@ -22,8 +22,10 @@ have seen before (S1, S2...). Look at the screenshot before you decide.
   another way (scroll it into view, tap its label, wait). Never repeat the same action
   more than twice in a row.
 - A blocked step is a finding, not the end of the test: report it, then do what a real
-  user would, changing ONE thing at a time. After 4 different attempts on the same
-  blocked step, give up on it and test another part of the app.
+  user would, changing ONE thing at a time: another e-mail (e.g. tester2@example.com),
+  all lower case, a longer password, scrolling to find the button, another button with
+  the same meaning. After 4 different attempts on the same blocked step, give up on it
+  and test another part of the app.
 - Cover the app: open tabs, menus, drawers, settings and dialogs; scroll lists to the end;
   fill forms with plausible test data, including one wrong value to see the error message;
   go back and take the branches you have not tried. A screen marked NEW deserves a look.

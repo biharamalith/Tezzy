@@ -322,6 +322,8 @@ export type AgentRunOptions = {
     stepDelayMs?: number;
     /** SRS mode: check these requirements. Omit for free exploration. */
     requirements?: Requirement[];
+    /** Record the phone's screen into the run folder (default on). */
+    recordVideo?: boolean;
 };
 
 export type AgentTurnEvent = {
@@ -356,6 +358,8 @@ export type AgentRunResult = {
     error?: string | null;
     /** SRS mode: one result per requirement, in SRS order. */
     requirements?: RequirementResult[] | null;
+    /** Screen recording: run-01.mp4, run-02.mp4... (one file per ~3 minutes). */
+    videos?: string[];
 };
 
 export async function invokeRunAiAgent(options: AgentRunOptions): Promise<AgentRunResult> {
@@ -377,6 +381,41 @@ export type ScreenshotTakenEvent = {
 
 export async function listenScreenshotTaken(handler: (event: ScreenshotTakenEvent) => void) {
     return listen<ScreenshotTakenEvent>("tezzy:screenshot_taken", (e) => handler(e.payload));
+}
+
+// ── Screen recording (free: Android's own screenrecord) ──────────────────
+
+export type RecordingStatus = {
+    active: boolean;
+    /** False when the phone stopped recording by itself; Stop still saves what was recorded. */
+    alive: boolean;
+    /** Seconds since the recording started. */
+    seconds: number;
+    folder?: string | null;
+    /** Set when an AI agent run started this recording. */
+    owner_run?: string | null;
+};
+
+export type RecordingSaved = {
+    folder: string;
+    files: string[];
+    error?: string | null;
+};
+
+export async function invokeRecordingStart(name?: string): Promise<RecordingStatus> {
+    return invoke<RecordingStatus>("recording_start", { name });
+}
+
+export async function invokeRecordingStop(): Promise<RecordingSaved> {
+    return invoke<RecordingSaved>("recording_stop");
+}
+
+export async function invokeRecordingStatus(): Promise<RecordingStatus> {
+    return invoke<RecordingStatus>("recording_status");
+}
+
+export async function listenRecordingState(handler: (s: RecordingStatus) => void): Promise<UnlistenFn> {
+    return listen<RecordingStatus>("tezzy:recording_state", (e) => handler(e.payload));
 }
 
 export type { UnlistenFn };

@@ -23,6 +23,7 @@ use crate::drivers::ai_engine_server::ensure_ai_engine_running;
 use crate::drivers::appium_client;
 use crate::drivers::appium_server::ensure_appium_running;
 use crate::drivers::device_signals;
+use crate::drivers::screen_recorder;
 use crate::drivers::uihierarchy::{get_screen_size, parse_elements, UiElement};
 
 const AGENT_TURN_EVENT: &str = "tezzy:agent_turn";
@@ -69,6 +70,8 @@ pub struct AgentRunOptions {
 	pub step_delay_ms: Option<u64>,
 	/// SRS mode: the requirements to check, as the engine's Requirement objects.
 	pub requirements: Option<Value>,
+	/// Record the phone's screen into the run folder (default on).
+	pub record_video: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -108,6 +111,56 @@ pub struct AgentRunResult {
 	pub error: Option<String>,
 	/// SRS mode: one result per requirement (id, title, status, summary, screenshots).
 	pub requirements: Option<Value>,
+	/// Screen recording of the run: run-01.mp4, run-02.mp4... (one per ~3 minutes).
+	pub videos: Vec<String>,
+}
+
+/// The run's recording parts (run-01.mp4, run-02.mp4...), in order.
+fn run_videos(run_dir: &std::path::Path) -> Vec<String> {
+	let mut files: Vec<String> = std::fs::read_dir(run_dir)
+		.map(|entries| {
+			entries
+				.filter_map(Result::ok)
+				.map(|e| e.path())
+				.filter(|p| {
+					let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+					name.starts_with("run-") && name.ends_with(".mp4")
+				})
+				.map(|p| p.to_string_lossy().to_string())
+				.collect()
+		})
+		.unwrap_or_default();
+	files.sort();
+	files
+}
+
+/// Adds the screen recording to the engine's report, as links relative to report.md.
+fn with_recording_section(markdown: String, videos: &[String]) -> String {
+	if videos.is_empty() {
+		return markdown;
+	}
+	let links: Vec<String> = videos
+		.iter()
+		.filter_map(|v| std::path::Path::new(v).file_name().map(|f| f.to_string_lossy().to_string()))
+		.map(|f| format!("[{}]({})", f, f))
+		.collect();
+	let section = format!(
+		"## Screen recording
+
+{}{}
+
+",
+		links.join(" · "),
+		if links.len() > 1 { " (one file per ~3 minutes, in order)" } else { "" }
+	);
+	// Right after the header block, before the verdict.
+	match markdown.find("
+## ") {
+		Some(i) => format!("{}
+{}{}", &markdown[..i], section, &markdown[i + 1..]),
+		None => format!("{}
+{}", markdown, section),
+	}
 }
 
 fn non_empty(v: &Option<String>) -> Option<String> {
@@ -389,6 +442,16 @@ pub async fn run_ai_agent(
 	.ok();
 	device_signals::clear_logcat(&serial).await;
 
+	if opts.record_video.unwrap_or(true) {
+		if screen_recorder::status().active {
+			emit_log(app, LogLevel::Info, "[agent] a screen recording is already running: it goes on and is saved where it was started").ok();
+		} else if let Err(e) = screen_recorder::begin(
+			app, &serial, screen_w, screen_h, &run_id, run_dir.clone(), "run", Some(run_id.clone()),
+		) {
+			emit_log(app, LogLevel::Warn, format!("[agent] screen recording not started: {}", e)).ok();
+		}
+	}
+
 	// ── Loop ──────────────────────────────────────────────────────────────
 	let mut step: u32 = 0;
 	let mut actions_taken: u32 = 0;
@@ -527,6 +590,16 @@ pub async fn run_ai_agent(
 		tokio::time::sleep(Duration::from_millis(delay_ms)).await;
 	}
 
+	// ── Recording ─────────────────────────────────────────────────────────
+	// Stops the recording only if this run started it; you may also have stopped it
+	// yourself from the recording bar. Either way its parts are in the run folder.
+	if let Some(saved) = screen_recorder::end(app, Some(&run_id)).await {
+		if let Some(e) = saved.error {
+			emit_log(app, LogLevel::Warn, format!("[agent] no screen recording: {}", e)).ok();
+		}
+	}
+	let videos = run_videos(&run_dir);
+
 	// ── Report ────────────────────────────────────────────────────────────
 	let mut result = AgentRunResult {
 		run_id: run_id.clone(),
@@ -543,6 +616,7 @@ pub async fn run_ai_agent(
 		report_path: None,
 		error,
 		requirements: None,
+		videos: videos.clone(),
 	};
 
 	match post_json_with_start(app, "/agent/finish", &json!({ "run_id": run_id, "reason": end_reason })).await {
@@ -566,7 +640,7 @@ pub async fn run_ai_agent(
 				.and_then(|m| m.as_str().map(str::to_string))
 				.unwrap_or_default();
 			let report_path = run_dir.join("report.md");
-			match std::fs::write(&report_path, markdown) {
+			match std::fs::write(&report_path, with_recording_section(markdown, &videos)) {
 				Ok(()) => result.report_path = Some(report_path.to_string_lossy().to_string()),
 				Err(e) => {
 					emit_log(app, LogLevel::Error, format!("[agent] cannot write report.md: {}", e)).ok();
@@ -617,6 +691,24 @@ mod tests {
 		assert!(!is_safe_run_id("../etc"));
 		assert!(!is_safe_run_id("agent/1"));
 		assert!(!is_safe_run_id(""));
+	}
+
+	#[test]
+	fn recording_section_goes_before_the_first_heading() {
+		let md = "# Run
+
+- App: X
+
+## Verdict
+
+ok
+".to_string();
+		let out = with_recording_section(md.clone(), &["C:/runs/a/run-01.mp4".to_string(), "C:/runs/a/run-02.mp4".to_string()]);
+		assert!(out.contains("## Screen recording
+
+[run-01.mp4](run-01.mp4) · [run-02.mp4](run-02.mp4)"));
+		assert!(out.find("## Screen recording").unwrap() < out.find("## Verdict").unwrap());
+		assert_eq!(with_recording_section(md.clone(), &[]), md);
 	}
 
 	#[test]
