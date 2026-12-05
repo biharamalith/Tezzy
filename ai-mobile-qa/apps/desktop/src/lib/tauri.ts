@@ -324,6 +324,19 @@ export type AgentRunOptions = {
     requirements?: Requirement[];
     /** Record the phone's screen into the run folder (default on). */
     recordVideo?: boolean;
+    /** Persona phone settings, applied before the run and restored after it. */
+    deviceSetup?: DeviceSetup;
+};
+
+/** Phone settings for a persona. Unset fields leave the phone as it is. */
+export type DeviceSetup = {
+    /** 1.0 = 100%. */
+    fontScale?: number;
+    darkMode?: boolean;
+    /** Language tag for the app under test, e.g. "es-ES" or "ar-EG" (Android 13+). */
+    locale?: string;
+    highContrast?: boolean;
+    reduceMotion?: boolean;
 };
 
 export type AgentTurnEvent = {

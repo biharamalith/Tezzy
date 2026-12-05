@@ -23,6 +23,7 @@ use crate::drivers::ai_engine_server::ensure_ai_engine_running;
 use crate::drivers::appium_client;
 use crate::drivers::appium_server::ensure_appium_running;
 use crate::drivers::device_signals;
+use crate::drivers::device_setup::{self, DeviceSetup, RestoreGuard};
 use crate::drivers::screen_recorder;
 use crate::drivers::uihierarchy::{get_screen_size, parse_elements, UiElement};
 
@@ -72,6 +73,8 @@ pub struct AgentRunOptions {
 	pub requirements: Option<Value>,
 	/// Record the phone's screen into the run folder (default on).
 	pub record_video: Option<bool>,
+	/// Persona phone settings (font size, dark mode, language...), restored after the run.
+	pub device_setup: Option<DeviceSetup>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,6 +116,21 @@ pub struct AgentRunResult {
 	pub requirements: Option<Value>,
 	/// Screen recording of the run: run-01.mp4, run-02.mp4... (one per ~3 minutes).
 	pub videos: Vec<String>,
+}
+
+/// The app under test: the Appium session's appPackage, else the app in front.
+/// A launcher in front means no app is open: no package, so no language is applied to it.
+async fn app_under_test(serial: &str) -> Option<String> {
+	let from_session = get_active_session().and_then(|s| {
+		["appPackage", "appium:appPackage"]
+			.iter()
+			.find_map(|k| s.capabilities.get(*k).and_then(Value::as_str).map(str::to_string))
+	});
+	let pkg = match from_session {
+		Some(p) => Some(p),
+		None => device_setup::foreground_package(serial).await,
+	}?;
+	(!pkg.to_lowercase().contains("launcher")).then_some(pkg)
 }
 
 /// The run's recording parts (run-01.mp4, run-02.mp4...), in order.
@@ -394,6 +412,25 @@ pub async fn run_ai_agent(
 	let (screen_w, screen_h) = get_screen_size(&serial).await.unwrap_or((1080, 1920));
 	let density = device_signals::screen_density(&serial).await;
 
+	// Persona phone settings. The guard puts the phone back if the run ends early.
+	let mut setup_guard: Option<RestoreGuard> = None;
+	let mut setup_notes: Vec<String> = Vec::new();
+	if let Some(setup) = opts.device_setup.as_ref().filter(|s| !s.is_empty()) {
+		let pkg = app_under_test(&serial).await;
+		setup_guard = Some(RestoreGuard::new());
+		match device_setup::apply(&serial, setup, pkg.as_deref()).await {
+			Ok(notes) => setup_notes = notes,
+			Err(e) => {
+				emit_log(app, LogLevel::Warn, format!("[agent] phone settings not applied: {}", e)).ok();
+			}
+		}
+		if !setup_notes.is_empty() {
+			emit_log(app, LogLevel::Info, format!("[agent] phone set up for the persona: {}", setup_notes.join(", "))).ok();
+			// Apps redraw (or restart their screen) after a font, theme or language change.
+			tokio::time::sleep(Duration::from_millis(1500)).await;
+		}
+	}
+
 	let mut start = json!({
 		"app_name": non_empty(&opts.app_name).unwrap_or_else(|| "the app".to_string()),
 		"max_actions": max_actions,
@@ -404,8 +441,18 @@ pub async fn run_ai_agent(
 	if let Some(goal) = non_empty(&opts.goal) {
 		start["goal"] = json!(goal);
 	}
-	if let Some(persona) = non_empty(&opts.persona) {
-		start["persona"] = json!(persona);
+	let setup_line = (!setup_notes.is_empty()).then(|| {
+		format!(
+			"The phone is set up for this persona: {}. Judge every screen as it looks with these settings 			 (cut or overlapping text at large font sizes, untranslated text, layout mirrored for right-to-left 			 languages, contrast in dark mode).",
+			setup_notes.join(", ")
+		)
+	});
+	match (non_empty(&opts.persona), setup_line) {
+		(Some(p), Some(l)) => start["persona"] = json!(format!("{}
+{}", p, l)),
+		(Some(p), None) => start["persona"] = json!(p),
+		(None, Some(l)) => start["persona"] = json!(l),
+		(None, None) => {}
 	}
 	let req_total = match &opts.requirements {
 		Some(Value::Array(list)) if !list.is_empty() => {
@@ -599,6 +646,17 @@ pub async fn run_ai_agent(
 		}
 	}
 	let videos = run_videos(&run_dir);
+
+	// Persona phone settings back to the phone's own.
+	if let Some(mut guard) = setup_guard.take() {
+		let failed = device_setup::restore().await;
+		guard.disarm();
+		if failed.is_empty() {
+			emit_log(app, LogLevel::Info, "[agent] phone settings restored").ok();
+		} else {
+			emit_log(app, LogLevel::Warn, format!("[agent] {}", failed.join(", "))).ok();
+		}
+	}
 
 	// ── Report ────────────────────────────────────────────────────────────
 	let mut result = AgentRunResult {

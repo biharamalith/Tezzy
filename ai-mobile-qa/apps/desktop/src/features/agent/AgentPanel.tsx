@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
     AgentRunResult,
+    DeviceSetup,
     AgentTurnEvent,
     UnlistenFn,
     invokeRunAiAgent,
@@ -9,6 +10,8 @@ import {
 } from "../../lib/tauri";
 
 import { T, alpha } from "../../app/theme";
+import PhoneSettings from "./PhoneSettings";
+import { PERSONAS } from "./personas";
 import RequirementResults from "./RequirementResults";
 import RequirementsPanel, { RequirementSet, loadRequirementSet } from "./RequirementsPanel";
 // Same tokens as the layout.
@@ -24,24 +27,6 @@ const ERR = T.error;
 
 const FORM_KEY = "tezzy.agent.form";
 
-const PERSONAS: { id: string; label: string; text: string }[] = [
-    { id: "new", label: "New user (default)", text: "" },
-    {
-        id: "careful",
-        label: "Careful first-timer",
-        text: "Reads every label before tapping, gets confused by jargon, gives up on screens that do not explain themselves.",
-    },
-    {
-        id: "fast",
-        label: "Impatient power user",
-        text: "Skips onboarding and optional steps, taps fast, expects the main feature within a few taps.",
-    },
-    {
-        id: "adversarial",
-        label: "Input breaker",
-        text: "Tries empty fields, very long text, emoji, wrong formats and double taps to see how the app copes.",
-    },
-];
 
 type Form = {
     appName: string;
@@ -51,6 +36,8 @@ type Form = {
     email: string;
     maxActions: number;
     recordVideo: boolean;
+    /** Filled from the persona when it is chosen; editable. */
+    device: DeviceSetup;
 };
 
 const DEFAULT_FORM: Form = {
@@ -61,6 +48,7 @@ const DEFAULT_FORM: Form = {
     email: "",
     maxActions: 30,
     recordVideo: true,
+    device: {},
 };
 
 function loadForm(): Form {
@@ -159,6 +147,7 @@ export default function AgentPanel() {
                 maxActions: form.maxActions,
                 requirements: srs ? reqSet.requirements : undefined,
                 recordVideo: form.recordVideo,
+                deviceSetup: form.device,
             });
             setResult(res);
             if (res.error) setError(res.error);
@@ -220,9 +209,15 @@ export default function AgentPanel() {
                 </div>
                 <div>
                     <span style={label}>Tester persona</span>
-                    <select style={input} value={form.personaId} onChange={(e) => set("personaId", e.target.value)}>
+                    <select style={input} value={form.personaId} onChange={(e) => {
+                        const persona = PERSONAS.find((p) => p.id === e.target.value);
+                        setForm((f) => ({ ...f, personaId: e.target.value, device: { ...(persona?.device ?? {}) } }));
+                    }}>
                         {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                     </select>
+                </div>
+                <div style={{ gridColumn: "1 / -1" }}>
+                    <PhoneSettings value={form.device} onChange={(device) => set("device", device)} disabled={running} />
                 </div>
                 {mode === "explore" ? (
                     <div style={{ gridColumn: "1 / -1" }}>

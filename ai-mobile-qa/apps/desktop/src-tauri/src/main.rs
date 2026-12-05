@@ -51,6 +51,7 @@ fn main() {
 			// Give the phone its real screen back if a phone profile is applied.
 			if let tauri::RunEvent::Exit = event {
 				commands::display::reset_on_exit();
+				drivers::device_setup::restore_blocking();
 			}
 		});
 }

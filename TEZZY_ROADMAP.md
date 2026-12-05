@@ -104,11 +104,13 @@ Scenario-based testing (the proposal's headline feature) is replaced by somethin
 
 One phone can still test many users.
 
-- [ ] **4.1 Persona format** (S) — JSON with profile, goal, language, font scale, dark mode, display size. Ship 8–10 built-in personas. (Today the AI Agent tab has 4 personas as plain text.)
-- [ ] **4.2 Apply the device setup before a run, restore it after** (M) —
-  - `settings put system font_scale`, `cmd uimode night`, app language (`cmd locale` on Android 13+), `wm density`.
-  - High-contrast text (`settings put secure high_text_contrast_enabled 1`) and animations off (`settings put global animator_duration_scale 0`, and the transition and window scales), as optional persona switches.
-  - Always restore, even if the run fails.
+- [~] **4.1 Personas** (S) — built, to confirm on a phone: 9 built-in personas (behaviour text plus phone settings) in `features/agent/personas.ts`: the 4 behaviour personas, plus large text, largest text with high contrast, dark mode, Spanish and Arabic (right to left). A JSON file of your own personas is still to do.
+- [~] **4.2 Apply the phone settings before a run, restore them after** (M) — built, to confirm on a phone (`drivers/device_setup.rs`):
+  - font size (`settings put system font_scale`), dark mode (`cmd uimode night`), app language of the app under test (`cmd locale set-app-locales`, Android 13+), high-contrast text, animations off;
+  - *Phone settings for this run* in the AI Agent tab, filled from the persona and editable;
+  - the phone's own values are saved first and put back at the end of the run, if the run ends early, and when Tezzy closes;
+  - the agent is told the settings, so it judges cut text, untranslated strings and right-to-left layout;
+  - screen size and density stay with the phone profiles (mirror header).
 - [ ] **4.3 Persona matrix on one device** (M) — the same goal run once per chosen persona, one after another, with one combined summary of which personas hit which issue.
 - [ ] **4.4 Group duplicate issues across runs** (S) — one model call groups issues that describe the same bug.
 

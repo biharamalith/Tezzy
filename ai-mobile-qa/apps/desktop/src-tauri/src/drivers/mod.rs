@@ -3,6 +3,7 @@ pub mod adb;
 pub mod apk;
 pub mod appium_client;
 pub mod appium_server;
+pub mod device_setup;
 pub mod device_signals;
 pub mod screen_recorder;
 pub mod scrcpy;
