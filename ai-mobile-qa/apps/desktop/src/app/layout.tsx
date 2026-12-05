@@ -168,6 +168,17 @@ function navIcon(id: CenterTab, color: string) {
     return <GridIcon color={color} />;
 }
 
+/** A status dot for the status bar: a white ring keeps it visible on the purple Light bar. */
+function StatusDot({ ok }: { ok: boolean }) {
+    return (
+        <span style={{
+            width: 7, height: 7, borderRadius: "50%", display: "inline-block", flexShrink: 0,
+            background: ok ? SUCCESS : ERR,
+            boxShadow: `0 0 0 1.5px ${alpha(T.statusText, 0.55)}`,
+        }} />
+    );
+}
+
 // ── Main component ─────────────────────────────────────────────────────────────
 export default function Layout() {
     const [devices,          setDevices]          = useState<Device[]>([]);
@@ -315,7 +326,7 @@ export default function Layout() {
     // ── Render ─────────────────────────────────────────────────────────────────
     return (
         <div style={{
-            background: BG, color: TEXT, height: "100%",
+            background: T.frame, color: TEXT, height: "100%",
             display: "flex", flexDirection: "column",
             fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif',
             overflow: "hidden",
@@ -323,7 +334,7 @@ export default function Layout() {
             {/* ── HEADER ──────────────────────────────────────────────────────── */}
             <header style={{
                 height: 46, flexShrink: 0,
-                background: SURFACE, borderBottom: `1px solid ${BORDER}`,
+                background: T.frame, borderBottom: `1px solid ${T.headerEdge}`,
                 display: "flex", alignItems: "center", padding: "0 16px", gap: 12,
             }}>
                 {/* Logo */}
@@ -362,7 +373,7 @@ export default function Layout() {
                                     display: "flex", alignItems: "center", gap: 6,
                                     padding: "5px 12px", borderRadius: 7, border: "none",
                                     background: active ? alpha(T.accent, 0.13) : "transparent",
-                                    color: active ? TEXT : DIM,
+                                    color: active ? TEXT : T.frameMuted,
                                     fontSize: 12, fontWeight: active ? 600 : 500,
                                     cursor: "pointer",
                                     transition: "all 0.15s",
@@ -382,7 +393,7 @@ export default function Layout() {
                 </div>
 
                 {/* ADB + Active device */}
-                <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: MUTED, flexShrink: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: T.frameMuted, flexShrink: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
                         <Dot color={adbOk ? SUCCESS : ERR} glow={adbOk} />
                         <span style={{ color: adbOk ? SUCCESS : ERR, fontWeight: 600 }}>ADB {adbStatus}</span>
@@ -400,19 +411,24 @@ export default function Layout() {
                             background: centerTab === "settings" ? alpha(T.accent, 0.12) : "transparent",
                         }}
                     >
-                        <GearIcon size={15} color={centerTab === "settings" ? ACCENT : MUTED} />
+                        <GearIcon size={15} color={centerTab === "settings" ? ACCENT : T.frameMuted} />
                     </button>
                 </div>
             </header>
 
             {/* ── BODY ────────────────────────────────────────────────────────── */}
-            <div style={{ flex: 1, display: "flex", overflow: "hidden", minHeight: 0 }}>
+            <div style={{
+                flex: 1, display: "flex", overflow: "hidden", minHeight: 0,
+                // Light: a lavender gap around the panels (none in Dark).
+                padding: `calc(${T.gutter} / 2) ${T.gutter} ${T.gutter}`,
+            }}>
 
                 {/* SIDEBAR */}
                 {!narrow && (
                     <aside style={{
                         width: leftWidth, flexShrink: 0,
-                        background: SURFACE, borderRight: `1px solid ${BORDER}`,
+                        background: SURFACE, borderRight: `1px solid ${T.panelEdge}`,
+                        borderRadius: T.panelRadius,
                         display: "flex", flexDirection: "column",
                         overflow: "hidden",
                     }}>
@@ -562,6 +578,7 @@ export default function Layout() {
                     flex: 1, minWidth: 0,
                     display: "flex", flexDirection: "column",
                     overflow: "hidden", background: BG,
+                    borderRadius: T.panelRadius,
                 }}>
                     {/* Device tab: the phone's details and app install (the mirror is in the right panel) */}
                     <div style={{
@@ -681,7 +698,8 @@ export default function Layout() {
                 {/* RIGHT PANEL */}
                 <aside style={{
                     width: narrow ? Math.min(rightShown, 260) : rightShown, flexShrink: 0,
-                    background: SURFACE, borderLeft: `1px solid ${BORDER}`,
+                    background: SURFACE, borderLeft: `1px solid ${T.panelEdge}`,
+                    borderRadius: T.panelRadius,
                     display: "flex", flexDirection: "column",
                     overflow: "hidden",
                 }}>
@@ -690,32 +708,32 @@ export default function Layout() {
                 </aside>
             </div>
 
-            {/* STATUS BAR */}
+            {/* STATUS BAR (purple in Light, like VS Code's) */}
             <footer style={{
                 height: 26, flexShrink: 0,
-                background: T.surface, borderTop: `1px solid ${BORDER}`,
+                background: T.statusBg, borderTop: `1px solid ${T.statusEdge}`,
                 display: "flex", alignItems: "center",
                 padding: "0 14px", gap: 14,
-                fontSize: 10, color: GHOST, letterSpacing: "0.2px",
+                fontSize: 11, color: T.statusText, letterSpacing: "0.2px",
                 userSelect: "none",
             }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <Dot color={adbOk ? SUCCESS : ERR} />
+                    <StatusDot ok={adbOk} />
                     <span>ADB {adbOk ? adbStatus : "–"}</span>
                 </div>
-                <span style={{ color: BORDER }}>·</span>
+                <span style={{ color: T.statusSep }}>·</span>
                 <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <Dot color={devices.length > 0 ? SUCCESS : GHOST} />
+                    <StatusDot ok={devices.length > 0} />
                     <span>{devices.length} device{devices.length === 1 ? "" : "s"}</span>
                 </div>
                 {activeSerial && (
                     <>
-                        <span style={{ color: BORDER }}>·</span>
-                        <span style={{ fontFamily: "monospace", color: MUTED }}>{activeSerial}</span>
+                        <span style={{ color: T.statusSep }}>·</span>
+                        <span style={{ fontFamily: "monospace" }}>{activeSerial}</span>
                     </>
                 )}
                 <div style={{ flex: 1 }} />
-                <span style={{ color: BORDER }}>Tezzy v0.1.0</span>
+                <span style={{ opacity: 0.8 }}>Tezzy v0.1.0</span>
             </footer>
         </div>
     );

@@ -64,7 +64,7 @@ export function ResizeHandle({ onDragStart, onDrag, onReset, label }: {
             onPointerEnter={() => setHover(true)}
             onPointerLeave={() => setHover(false)}
             style={{
-                width: 6, margin: "0 -3px", flexShrink: 0, position: "relative", zIndex: 5,
+                width: 6, margin: T.handleMargin, flexShrink: 0, position: "relative", zIndex: 5,
                 cursor: "col-resize", touchAction: "none",
                 display: "flex", justifyContent: "center",
             }}

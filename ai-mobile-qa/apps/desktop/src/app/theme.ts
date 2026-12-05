@@ -28,6 +28,18 @@ export const T = {
     error: "var(--error)",
     info: "var(--info)",
     shadow: "var(--shadow)",
+    // The frame around the panels (lavender in Light, invisible in Dark).
+    frame: "var(--frame)",
+    frameMuted: "var(--frame-muted)",
+    headerEdge: "var(--header-edge)",
+    gutter: "var(--gutter)",
+    panelRadius: "var(--panel-radius)",
+    panelEdge: "var(--panel-edge)",
+    handleMargin: "var(--handle-margin)",
+    statusBg: "var(--status-bg)",
+    statusText: "var(--status-text)",
+    statusSep: "var(--status-sep)",
+    statusEdge: "var(--status-edge)",
 } as const;
 
 /** `color` at `opacity` (0-1): a tint that works with any theme colour, including var(--...). */
@@ -58,8 +70,11 @@ export function resolveTheme(pref: ThemePref): ThemeName {
 function apply(pref: ThemePref) {
     const name = resolveTheme(pref);
     document.documentElement.dataset.theme = name;
-    // The Windows title bar is outside the page: ask the backend to match it.
-    invoke("set_title_bar_theme", { dark: name === "dark" }).catch(() => { /* not on Windows */ });
+    // The Windows title bar is outside the page: ask the backend to match it. Its colour
+    // (the frame's) only takes on Windows 11; Windows 10 keeps a plain light or dark bar.
+    const caption = getComputedStyle(document.documentElement).getPropertyValue("--frame-caption").trim();
+    invoke("set_title_bar_theme", { dark: name === "dark", caption: caption || null })
+        .catch(() => { /* not on Windows */ });
     window.dispatchEvent(new CustomEvent<ThemeName>(EVENT, { detail: name }));
 }
 

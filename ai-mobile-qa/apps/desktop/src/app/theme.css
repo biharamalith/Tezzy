@@ -28,11 +28,26 @@
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
     --scrollbar: #2A3040;
     --scrollbar-hover: #3A4455;
+
+    /* The frame around the panels. Dark: no frame (bars in the surface colour, panels
+       edge to edge with borders). Light gives it a colour, gaps and rounded panels. */
+    --frame: var(--surface);          /* top bar, and the gaps between panels */
+    --frame-caption: ;                /* Windows title bar colour (Windows 11); empty = default */
+    --frame-muted: var(--dim);        /* inactive tabs and side text on the top bar */
+    --header-edge: var(--border);
+    --gutter: 0px;                    /* gap around and between the panels */
+    --panel-radius: 0px;
+    --panel-edge: var(--border);      /* border between panels */
+    --handle-margin: 0 -3px;          /* resize handles overlap the panel edge */
+    --status-bg: var(--surface);
+    --status-text: var(--ghost);
+    --status-sep: var(--border);
+    --status-edge: var(--border);
 }
 
 [data-theme="light"] {
     color-scheme: light;
-    --bg: #F4F6FA;
+    --bg: #FAF9FE;                    /* centre panel: white with a hint of lavender */
     --surface: #FFFFFF;
     --sunken: #E6EAF0;
     --card: #FFFFFF;
@@ -54,6 +69,20 @@
     --shadow: 0 8px 24px rgba(31, 35, 40, 0.12);
     --scrollbar: #C2CAD5;
     --scrollbar-hover: #8C959F;
+
+    /* A lavender frame, white rounded panels in it, and a purple status bar. */
+    --frame: #C4B7D7;
+    --frame-caption: #C4B7D7;
+    --frame-muted: #4F4478;
+    --header-edge: transparent;
+    --gutter: 6px;
+    --panel-radius: 10px;
+    --panel-edge: transparent;
+    --handle-margin: 0;               /* the handle is the gap itself */
+    --status-bg: #705697;
+    --status-text: #FFFFFF;
+    --status-sep: rgba(255, 255, 255, 0.5);
+    --status-edge: transparent;
 }
 
 html,
