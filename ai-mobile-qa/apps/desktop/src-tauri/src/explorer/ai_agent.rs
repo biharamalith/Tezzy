@@ -25,6 +25,7 @@ use crate::drivers::appium_server::ensure_appium_running;
 use crate::drivers::device_signals;
 use crate::drivers::device_setup::{self, DeviceSetup, RestoreGuard};
 use crate::drivers::screen_recorder;
+use crate::explorer::run_end::{self, EndInfo};
 use crate::drivers::uihierarchy::{get_screen_size, parse_elements, UiElement};
 
 const AGENT_TURN_EVENT: &str = "tezzy:agent_turn";
@@ -107,7 +108,8 @@ pub struct AgentRunResult {
 	pub run_id: String,
 	pub run_dir: String,
 	pub model: String,
-	/// "finished" | "budget" | "stopped" | "session_lost" | "error"
+	/// finished, budget, stopped, session_lost, engine_unreachable, unknown_run, engine_error,
+	/// no_api_key, model_<kind> (rate_limit, quota, no_credit, auth, overloaded...) or error.
 	pub end_reason: String,
 	pub steps: u32,
 	pub actions_taken: u32,
@@ -125,6 +127,10 @@ pub struct AgentRunResult {
 	/// Bug check mode: "reproduce" or "verify_fix", and the verdict {result, summary, steps_followed, screenshots}.
 	pub bug_mode: Option<String>,
 	pub bug_verdict: Option<Value>,
+	/// Why the run ended, for people: "Gemini has used up its quota"...
+	pub end_title: String,
+	/// What to do about it, when there is something to do.
+	pub end_advice: Option<String>,
 }
 
 /// The app under test: the Appium session's appPackage, else the app in front.
@@ -334,7 +340,8 @@ async fn reconnect_during_run(app: &AppHandle, serial: &str, reconnects: &mut u3
 async fn post_step(app: &AppHandle, body: &Value) -> Result<Value, String> {
 	match post_json_with_start(app, "/agent/step", body).await {
 		Ok(v) => Ok(v),
-		Err(e) if e.contains("unknown_run") => Err(e),
+		// No point retrying a bad key, no credit or a restarted engine.
+		Err(e) if run_end::engine_detail(&e).map_or(false, |d| run_end::is_lasting(&d.code)) => Err(e),
 		Err(e) => {
 			emit_log(app, LogLevel::Warn, format!("[agent] step failed, retrying once: {}", truncate(&e, 300))).ok();
 			tokio::time::sleep(Duration::from_secs(2)).await;
@@ -490,7 +497,10 @@ pub async fn run_ai_agent(
 		start["credentials"] = json!({ "email": email, "password": password });
 	}
 
-	let started = post_json_with_start(app, "/agent/start", &start).await?;
+	let started = post_json_with_start(app, "/agent/start", &start).await.map_err(|e| {
+		let end = run_end::from_engine_error(&e);
+		format!("{}. {}", end.title, end.advice.unwrap_or_default()).trim().to_string()
+	})?;
 	let run_id = str_of(&started, "run_id").unwrap_or_default();
 	if !is_safe_run_id(&run_id) {
 		return Err("The AI engine returned an invalid run id.".to_string());
@@ -526,6 +536,8 @@ pub async fn run_ai_agent(
 	let mut findings_count: u32 = 0;
 	let mut last_result: Option<String> = None;
 	let mut end_reason = "budget".to_string();
+	// Set when the engine said why it could not go on (AI provider failures).
+	let mut end_detail: Option<EndInfo> = None;
 	let mut error: Option<String> = None;
 	let mut reconnects: u32 = 0;
 	let mut req_done: u32 = 0;
@@ -592,8 +604,11 @@ pub async fn run_ai_agent(
 		let resp = match post_step(app, &body).await {
 			Ok(v) => v,
 			Err(e) => {
-				end_reason = "error".to_string();
-				error = Some(truncate(&e, 500));
+				let end = run_end::from_engine_error(&e);
+				emit_log(app, LogLevel::Error, format!("[agent] {} ({})", end.title, truncate(&e, 300))).ok();
+				end_reason = end.code.clone();
+				error = Some(end.title.clone());
+				end_detail = Some(end);
 				break;
 			}
 		};
@@ -680,6 +695,7 @@ pub async fn run_ai_agent(
 	}
 
 	// ── Report ────────────────────────────────────────────────────────────
+	let end = end_detail.unwrap_or_else(|| run_end::describe(&end_reason));
 	let mut result = AgentRunResult {
 		run_id: run_id.clone(),
 		run_dir: run_dir.to_string_lossy().to_string(),
@@ -698,15 +714,16 @@ pub async fn run_ai_agent(
 		bug_mode: None,
 		bug_verdict: None,
 		videos: videos.clone(),
+		end_title: end.title.clone(),
+		end_advice: end.advice.clone(),
 	};
 
-	match post_json_with_start(app, "/agent/finish", &json!({ "run_id": run_id, "reason": end_reason })).await {
+	match post_json_with_start(app, "/agent/finish", &json!({ "run_id": run_id, "reason": end.title })).await {
 		Ok(mut report) => {
 			let final_ = report.get("final").cloned().unwrap_or(Value::Null);
 			result.goal_reached = str_of(&final_, "goal_reached");
 			result.score = final_.get("score").and_then(Value::as_i64);
 			result.summary = str_of(&final_, "summary");
-			result.end_reason = str_of(&final_, "end_reason").unwrap_or(result.end_reason);
 			result.actions_taken = u32_of(&report, "actions_taken");
 			result.screens_reached = u32_of(&report, "screens_reached");
 			result.findings_count = report.get("findings").and_then(Value::as_array).map_or(0, |f| f.len() as u32);

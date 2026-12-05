@@ -79,7 +79,11 @@ Nothing else matters until the new loop works on a real phone.
   - `screenrecord` stops at 3 minutes, so a new part starts every 170 s. Joining the parts into one file would need ffmpeg.
   - No Pause: `screenrecord` cannot pause, and stopping and restarting parts only looked like one, so it was left out.
   - A phone that cannot record never fails the run.
-- [ ] **1.13 Clear reasons when a run ends** (S) — today a failed run only says "error". Name the cause: rate limit, no API credit, key refused, model overloaded, network down, with what to do next (wait, switch provider, check the key). Shown in the app and the report. *(From `mobile-agent-testers`' agent status.)*
+- [x] **1.13 Clear reasons when a run ends** (S) — every run ends with a title and, when there is something to do, advice, in the app and in `report.md`:
+  - AI provider failures are classified per provider by the engine (`app/llm/errors.py`): rate limit, quota used up, no credit, key refused, overloaded, timeout, no internet, model not found, request too long. When providers fail differently, the advice for the most fixable one comes first (a bad key before a rate limit). The provider's raw message is only logged, never returned: it can carry keys.
+  - Other endings are worded on the desktop side (`explorer/run_end.rs`): finished, budget used, stopped by you, phone disconnected, AI engine stopped or restarted, no API key set.
+  - A step is no longer retried when retrying cannot help (bad key, no credit, quota, restarted engine).
+  *(From `mobile-agent-testers`' agent status.)*
 - [ ] **2.1 Run history** (M) — list past runs from `agent-runs/` with date, app, score, issue counts.
 - [ ] **2.2 Report viewer** (M) — show each issue with its screenshots side by side, and the step timeline. Clicking a step shows that screenshot.
 - [ ] **2.3 Confirm / reject findings** (S) — mark each issue *confirmed*, *false positive* or *won't fix*; saved in `findings.json`. The false-positive rate becomes a measured number.

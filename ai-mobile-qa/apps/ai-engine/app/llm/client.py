@@ -3,9 +3,11 @@
 import logging
 import os
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from openai import AsyncOpenAI
+
+from app.llm.errors import ModelCallFailed
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +199,7 @@ class LLMClient:
 		 "usage": {...}, "model": str, "coords": "pixels" | "grid1000"}
 		"""
 		providers = self._text_providers if text else self._providers
-		last_error: Optional[Exception] = None
+		errors: List[Tuple[str, BaseException]] = []
 		for index, provider in enumerate(providers):
 			try:
 				result = await self._call(provider, messages, tools, tool_choice, temperature, timeout_s, text)
@@ -205,7 +207,7 @@ class LLMClient:
 					logger.info("LLM agent turn answered by fallback provider %s", provider.name)
 				return result
 			except Exception as e:  # noqa: BLE001 - any provider failure means try the next one
-				last_error = e
+				errors.append((provider.name, e))
 				remaining = len(providers) - index - 1
 				logger.warning(
 					"LLM agent failed on %s (%s: %s)%s",
@@ -214,8 +216,7 @@ class LLMClient:
 					str(e)[:300],
 					", trying the next provider" if remaining else ", no provider left",
 				)
-		assert last_error is not None
-		raise last_error
+		raise ModelCallFailed(errors)
 
 	async def _call(
 		self,

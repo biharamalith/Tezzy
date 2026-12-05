@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException
 from app.agent.report import render_markdown
 from app.agent.session import AgentSession, Completion
 from app.llm.client import LLMClient
+from app.llm.errors import NO_API_KEY, ModelCallFailed, describe
 from app.schemas.agent import (
 	AgentFinishInput,
 	AgentReport,
@@ -24,6 +25,12 @@ from app.schemas.agent import (
 )
 
 router = APIRouter(prefix="/agent", tags=["agent"])
+
+# Why a run cannot go on, as {code, title, advice}: the desktop app shows title and advice.
+ENGINE_ERROR = {"code": "engine_error", "title": "The AI engine hit an internal error",
+				"advice": "See the AI engine log for details, and run again.", "providers": []}
+UNKNOWN_RUN = {"code": "unknown_run", "title": "The AI engine restarted during the run",
+			   "advice": "Run again. If it keeps happening, close and reopen Tezzy.", "providers": []}
 logger = logging.getLogger(__name__)
 
 MAX_SESSIONS = 8
@@ -54,7 +61,7 @@ def _prune() -> None:
 def _get(run_id: str) -> AgentSession:
 	entry = _sessions.get(run_id)
 	if entry is None:
-		raise HTTPException(status_code=404, detail="unknown_run: start a new agent run")
+		raise HTTPException(status_code=404, detail=UNKNOWN_RUN)
 	_sessions[run_id] = (entry[0], time.monotonic())
 	_sessions.move_to_end(run_id)
 	return entry[0]
@@ -65,9 +72,11 @@ async def agent_start(payload: AgentStartInput) -> AgentStartOutput:
 	_prune()
 	try:
 		session = _new_session(payload)
-	except Exception:
+	except Exception as e:
 		logger.exception("agent start failed")
-		raise HTTPException(status_code=500, detail="agent_start_failed: check the AI engine log and API key")
+		if isinstance(e, RuntimeError) and "API key" in str(e):
+			raise HTTPException(status_code=500, detail=NO_API_KEY)
+		raise HTTPException(status_code=500, detail=ENGINE_ERROR)
 	# Run ids are start times to the second: two runs started in the same second get -2, -3...
 	base, n = session.run_id, 1
 	while session.run_id in _sessions:
@@ -86,10 +95,13 @@ async def agent_step(payload: AgentStepInput) -> AgentStepOutput:
 			return await session.step(payload)
 		except HTTPException:
 			raise
+		except ModelCallFailed as e:
+			# Provider errors can carry keys or local paths: log them, return what to do instead.
+			logger.exception("agent %s: step %d: every provider failed", payload.run_id, payload.step)
+			raise HTTPException(status_code=502, detail=describe(e.errors))
 		except Exception:
-			# Provider errors can carry keys or local paths: log them, return a stable code.
 			logger.exception("agent %s: step %d failed", payload.run_id, payload.step)
-			raise HTTPException(status_code=502, detail="model_call_failed: see the AI engine log")
+			raise HTTPException(status_code=502, detail=ENGINE_ERROR)
 
 
 @router.post("/finish", response_model=AgentReport)

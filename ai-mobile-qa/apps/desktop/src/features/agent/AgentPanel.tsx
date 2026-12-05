@@ -99,13 +99,12 @@ const BUG_GOAL = {
 const ACTIONS_PER_REQUIREMENT = 8;
 const MAX_BUDGET = 200;
 
-const END_LABEL: Record<string, string> = {
-    finished: "Agent finished",
-    budget: "Action budget used",
-    stopped: "Stopped by you",
-    session_lost: "Appium session lost",
-    error: "Error",
-};
+/** How a run's ending is coloured: done, stopped short on purpose, or failed. */
+function endColor(reason: string): string {
+    if (reason === "finished") return SUCCESS;
+    if (reason === "budget" || reason === "stopped") return WARN;
+    return T.error;
+}
 
 export default function AgentPanel() {
     const [mode, setMode] = useState<Mode>("explore");
@@ -170,7 +169,8 @@ export default function AgentPanel() {
                 personaLabel: PERSONAS.find((p) => p.id === form.personaId)?.label,
             });
             setResult(res);
-            if (res.error) setError(res.error);
+            // The result box explains how the run ended; the red box is for runs that could not start.
+            if (res.error && !res.end_title) setError(res.error);
         } catch (e) {
             setError(String(e));
         } finally {
@@ -362,8 +362,8 @@ export default function AgentPanel() {
             {result && (
                 <div style={{ marginTop: 14, padding: "14px 16px", borderRadius: 10, border: `1px solid ${BORDER}`, background: T.input }}>
                     <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 12, color: MUTED, marginBottom: 8 }}>
-                        <span style={{ color: result.end_reason === "finished" ? SUCCESS : WARN, fontWeight: 700 }}>
-                            {END_LABEL[result.end_reason] ?? result.end_reason}
+                        <span style={{ color: endColor(result.end_reason), fontWeight: 700 }}>
+                            {result.end_title || result.end_reason}
                         </span>
                         <span>Goal reached: <b style={{ color: TEXT }}>{result.goal_reached ?? "-"}</b></span>
                         <span>Score: <b style={{ color: TEXT }}>{result.score != null ? `${result.score}/10` : "-"}</b></span>
@@ -371,6 +371,21 @@ export default function AgentPanel() {
                         <span>Issues: <b style={{ color: result.findings_count ? WARN : TEXT }}>{result.findings_count}</b></span>
                         <span>Actions: <b style={{ color: TEXT }}>{result.actions_taken}</b></span>
                     </div>
+                    {(result.end_advice || (result.error && result.error !== result.end_title)) && (
+                        <div style={{
+                            margin: "0 0 12px", padding: "9px 12px", borderRadius: 8, fontSize: 12, lineHeight: 1.5,
+                            border: `1px solid ${alpha(endColor(result.end_reason), 0.35)}`,
+                            background: alpha(endColor(result.end_reason), 0.07), color: TEXT,
+                        }}>
+                            {result.end_advice && <div><b>What to do:</b> {result.end_advice}</div>}
+                            {result.error && result.error !== result.end_title && (
+                                <details style={{ marginTop: result.end_advice ? 6 : 0, color: MUTED }}>
+                                    <summary style={{ cursor: "pointer" }}>Technical details</summary>
+                                    <div style={{ marginTop: 4, wordBreak: "break-word" }}>{result.error}</div>
+                                </details>
+                            )}
+                        </div>
+                    )}
                     {result.bug_verdict && (
                         <BugVerdictCard verdict={result.bug_verdict} mode={result.bug_mode ?? "reproduce"} runDir={result.run_dir} />
                     )}

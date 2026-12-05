@@ -381,6 +381,10 @@ export type AgentRunResult = {
     /** Bug check mode: what was asked, and the verdict. */
     bug_mode?: BugMode | null;
     bug_verdict?: BugVerdict | null;
+    /** Why the run ended, for people, e.g. "Gemini has used up its quota". */
+    end_title: string;
+    /** What to do about it, when there is something to do. */
+    end_advice?: string | null;
 };
 
 export async function invokeRunAiAgent(options: AgentRunOptions): Promise<AgentRunResult> {
