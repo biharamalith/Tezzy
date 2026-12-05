@@ -37,6 +37,8 @@ Completion = Callable[[List[Dict[str, Any]], List[Dict[str, Any]], Any], Awaitab
 
 KEEP_IMAGES = max(1, int(os.getenv("TEZZY_AGENT_KEEP_IMAGES", "2")))
 MAX_INNER_CALLS = 6
+# Screenshots this close (of 256 fingerprint bits) count as "nothing changed" after an action.
+UNCHANGED_PICTURE = 6
 FINAL_CALLS = 3
 SEVERITY_ORDER = {"blocker": 0, "major": 1, "minor": 2, "cosmetic": 3}
 
@@ -67,6 +69,10 @@ class AgentSession:
 
 		self._elements: List[obs.Element] = []
 		self._prev_sig: Optional[set] = None
+		self._prev_picture: Optional[int] = None
+		# 1.9: failure texts already pointed out, and whether the summary was checked for missed failures.
+		self._error_texts_seen: set = set()
+		self._summary_checked = False
 		self._unchanged_streak = 0
 		self._seen_crashes: set = set()
 		self.last_step = 0
@@ -82,6 +88,9 @@ class AgentSession:
 		self.bug_verdict: Optional[BugVerdict] = None
 		# Observations made while another app was in front (1.1).
 		self.outside_steps = 0
+		# Elements of the current screen hidden by the on-screen keyboard (1.2).
+		self._covered: set = set()
+		self.keyboard_steps = 0
 
 	# ── public ────────────────────────────────────────────────────────────
 
@@ -120,8 +129,10 @@ class AgentSession:
 		return self._out("action", action=action, screen_id=screen_id, new_screen=is_new)
 
 	async def finalize(self, reason: str) -> AgentFinal:
-		"""Ends the run. If the model has not called finish yet, it is asked to now."""
+		"""Ends the run. If the model has not called finish yet, it is asked to now. Then
+		failures its summary mentions but no issue reports are filed (1.9)."""
 		if self.final is not None:
+			await self._file_missed_failures()
 			return self.final
 		self._answer_pending(f"Not executed: the run ended ({reason}).")
 		open_ids = self._open_requirements()
@@ -164,7 +175,43 @@ class AgentSession:
 			)
 		else:
 			self.final.end_reason = reason if reason != "finished" else self.final.end_reason
+		await self._file_missed_failures()
 		return self.final
+
+	async def _file_missed_failures(self) -> None:
+		"""If the summary describes a failure that no issue reports, ask the agent to file it.
+
+		On DROPP the agent saw "Unable to load complaints" and wrote it only in its summary.
+		Runs once; the run's report is never blocked by it.
+		"""
+		if self._summary_checked or self.final is None:
+			return
+		self._summary_checked = True
+		issue_texts = [f"{f.title} {f.actual} {f.screen}" for f in self.findings]
+		missed = [s for s in obs.failure_sentences(f"{self.final.summary}\n{self.final.opinion}")
+				  if not obs.covered_by_issue(s, issue_texts)][:3]
+		if not missed:
+			return
+		self.messages.append({
+			"role": "user",
+			"content": (
+				"Your summary describes something going wrong that no reported issue covers:\n"
+				+ "\n".join(f'- "{s}"' for s in missed)
+				+ "\nIf it is a failure of the app, call report_issue for it now, citing the screenshot numbers. "
+				"If it is not a bug, answer in one sentence without a tool call."
+			),
+		})
+		final = self.final
+		try:
+			for _ in range(len(missed)):
+				msg = await self._call([tool_named("report_issue")], "auto")
+				self._handle(msg, step=self.last_step, screen_id="", device_allowed=False)
+				if not msg.get("tool_calls"):
+					break
+		except Exception:  # the report must still be written
+			logger.exception("agent %s: filing missed failures failed", self.run_id)
+		finally:
+			self.final = final  # only report_issue was offered: the summary stays as written
 
 	def sorted_findings(self) -> List[AgentFinding]:
 		return sorted(self.findings, key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.id))
@@ -190,11 +237,19 @@ class AgentSession:
 		self._elements = elements
 		sig = obs.signature(elements)
 		title = obs.screen_title(elements)
-		screen_id, is_new = self.screens.locate(sig, p.step, title)
+		kb = p.keyboard
+		picture = obs.screen_fingerprint(p.screenshot_b64, kb.top if kb is not None and kb.shown and kb.top > 0 else None)
+		screen_id, is_new = self.screens.locate(sig, p.step, title, picture)
 
-		unchanged = self._prev_sig is not None and sig == self._prev_sig and bool(self.steps)
+		# "Did my last action change anything?" With too few labels to compare, the screenshot says.
+		if len(sig) < obs.MIN_SIGNATURE and picture is not None and self._prev_picture is not None:
+			same = obs.picture_distance(picture, self._prev_picture) <= UNCHANGED_PICTURE
+		else:
+			same = sig == self._prev_sig
+		unchanged = self._prev_sig is not None and same and bool(self.steps)
 		self._unchanged_streak = self._unchanged_streak + 1 if unchanged else 0
 		self._prev_sig = sig
+		self._prev_picture = picture
 
 		crash = obs.crash_lines(p.crash_log)
 		if crash and obs.is_fatal(crash):
@@ -211,6 +266,14 @@ class AgentSession:
 			lines.append(front_note)
 		if outside:
 			self.outside_steps += 1
+		self._covered = set()
+		if kb is not None and kb.shown:
+			self.keyboard_steps += 1
+			top, bottom, estimated = kb.top, kb.bottom, kb.estimated
+			if bottom <= top:  # shown, but the phone did not say where: the usual bottom 40%
+				top, bottom, estimated = int(self.cfg.screen_height * 0.6), self.cfg.screen_height, True
+			self._covered = obs.covered_by_keyboard(elements, top, bottom)
+			lines.append(obs.keyboard_note(elements, self._covered, top, bottom, estimated))
 		if unchanged:
 			lines.append("The UI tree did not change after your last action.")
 		if self._unchanged_streak >= 2:
@@ -225,10 +288,17 @@ class AgentSession:
 					else " All have a verdict: call finish.")
 			)
 		lines.append("\nElements (tap by index; centres in device pixels):")
-		lines.append(obs.format_elements(elements))
+		lines.append(obs.format_elements(elements, self._covered))
 		a11y = obs.accessibility_notes(elements, self.cfg.density_dpi, self.cfg.screen_width, self.cfg.screen_height)
 		if a11y:
 			lines.append("\nAccessibility check (confirm on the screenshot):\n- " + "\n- ".join(a11y))
+		new_errors = [t for t in obs.error_texts(elements) if t not in self._error_texts_seen][:3]
+		if new_errors:
+			self._error_texts_seen.update(new_errors)
+			lines.append(
+				"\nFailure text on this screen: " + "; ".join(f'"{t}"' for t in new_errors) + ". If it reports a "
+				"failure of the app (not a validation message about input you typed), report_issue it now."
+			)
 		if crash:
 			lines.append("\nCRASH LOG SINCE YOUR LAST ACTION:\n" + "\n".join(crash))
 		text = "\n".join(lines)
@@ -430,8 +500,14 @@ class AgentSession:
 			if not isinstance(idx, int) or not (0 <= idx < len(self._elements)):
 				return None, f"no element [{idx}] on this screen (0 to {len(self._elements) - 1}). Use the list or tap_xy."
 			e = self._elements[idx]
+			if idx in self._covered:
+				# The tap would land on a key, not on the element: say so instead of typing a letter.
+				return None, (f"[{idx}] is under the on-screen keyboard, so a tap would hit a key. "
+							  "Call hide_keyboard (or scroll) first, then tap it on the next screen.")
 			label = f'tap [{idx}] {e.kind} "{e.name}"' if e.name else f"tap [{idx}] {e.kind}"
 			return DeviceAction(type="tap", x=e.cx, y=e.cy, label=label[:120]), None
+		if name == "hide_keyboard":
+			return DeviceAction(type="hide_keyboard", label="hide keyboard"), None
 		if name == "tap_xy":
 			x, y = a.get("x"), a.get("y")
 			if not isinstance(x, int) or not isinstance(y, int) or not (0 <= x < w and 0 <= y < h):

@@ -229,6 +229,20 @@ pub async fn back(
     Ok(())
 }
 
+/// Closes the on-screen keyboard without leaving the screen (UiAutomator2's hideKeyboard).
+pub async fn hide_keyboard(
+    app: &AppHandle,
+    session_id: &str,
+    port: Option<u16>,
+) -> Result<(), String> {
+    let port = port.unwrap_or(DEFAULT_PORT);
+    let url = format!("http://127.0.0.1:{}/session/{}/appium/device/hide_keyboard", port, session_id);
+
+    emit_log(app, LogLevel::Info, "[appium-client] Hide keyboard").ok();
+
+    send_action_request(&url, &json!({})).await
+}
+
 pub async fn swipe(
     app: &AppHandle,
     session_id: &str,

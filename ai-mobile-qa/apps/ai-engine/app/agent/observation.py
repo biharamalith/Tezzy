@@ -4,7 +4,8 @@
 - A deterministic accessibility check: controls with no name, touch targets under 48 dp.
 - Screen identity: two observations are the same screen when they share at least
   60% of their element signatures. Exact hashes break on clocks, counters and
-  loading lists; overlap does not.
+  loading lists; overlap does not. Screens with too few labels to compare (Flutter,
+  games) are compared by a fingerprint of their screenshot instead.
 """
 import re
 from dataclasses import dataclass, field
@@ -161,26 +162,83 @@ def similarity(a: Set[str], b: Set[str]) -> float:
 	return len(a & b) / max(len(a | b), 1)
 
 
+MIN_SIGNATURE = 3  # fewer controls than this: the elements cannot tell screens apart
+FINGERPRINT_SIZE = 16  # 16 x 16 = 256 bits
+SAME_PICTURE = 30  # at most this many of the 256 bits differ: the same screen (tuned on real runs)
+
+
+def screen_fingerprint(png_b64: Optional[str], keyboard_top: Optional[int] = None) -> Optional[int]:
+	"""A difference hash of the screenshot, for screens with no labels (many Flutter apps).
+
+	The status and navigation bars are left out (a clock must not make a new screen), and so is
+	the keyboard when it is open. Each bit says whether a pixel is brighter than its right-hand
+	neighbour on a 17 x 16 grey thumbnail. None when the image cannot be read.
+	"""
+	if not png_b64:
+		return None
+	try:
+		import base64, io  # noqa: E401
+		from PIL import Image
+
+		im = Image.open(io.BytesIO(base64.b64decode(png_b64))).convert("L")
+		w, h = im.size
+		bottom = int(h * 0.96)
+		if keyboard_top and int(h * 0.3) < keyboard_top < bottom:
+			bottom = keyboard_top
+		im = im.crop((0, int(h * 0.06), w, bottom)).resize((FINGERPRINT_SIZE + 1, FINGERPRINT_SIZE), Image.LANCZOS)
+		px = im.tobytes()
+		bits, row = 0, FINGERPRINT_SIZE + 1
+		for r in range(FINGERPRINT_SIZE):
+			for c in range(FINGERPRINT_SIZE):
+				bits = (bits << 1) | (px[r * row + c] > px[r * row + c + 1])
+		return bits
+	except Exception:  # a screenshot that cannot be read must not break the step
+		return None
+
+
+def picture_distance(a: int, b: int) -> int:
+	return bin(a ^ b).count("1")
+
+
 @dataclass
 class ScreenMap:
-	"""Distinct screens seen during a run, in the order they were first reached."""
+	"""Distinct screens seen during a run, in the order they were first reached.
+
+	Screens are told apart by their controls when they have enough (MIN_SIGNATURE), and by a
+	fingerprint of the screenshot when they do not: an app that draws itself (Flutter, games)
+	often exposes no labels, and every screen would otherwise look the same.
+	"""
 
 	screens: List[Tuple[str, Set[str], int, str]] = field(default_factory=list)  # id, sig, first step, title
 	visits: Dict[str, int] = field(default_factory=dict)
+	pictures: Dict[str, Optional[int]] = field(default_factory=dict)  # id -> fingerprint of its first screenshot
 
-	def locate(self, sig: Set[str], step: int, title: str) -> Tuple[str, bool]:
+	def locate(self, sig: Set[str], step: int, title: str, picture: Optional[int] = None) -> Tuple[str, bool]:
 		best_id, best = None, 0.0
 		for sid, s, _, _ in self.screens:
-			score = similarity(sig, s)
+			score = self._same(sig, s, picture, self.pictures.get(sid))
 			if score > best:
 				best_id, best = sid, score
-		if best_id is not None and best >= SAME_SCREEN:
+		if best_id is not None and best > 0:
 			self.visits[best_id] = self.visits.get(best_id, 0) + 1
 			return best_id, False
 		sid = f"S{len(self.screens) + 1}"
 		self.screens.append((sid, sig, step, title))
+		self.pictures[sid] = picture
 		self.visits[sid] = 1
 		return sid, True
+
+	@staticmethod
+	def _same(sig: Set[str], other: Set[str], pic: Optional[int], other_pic: Optional[int]) -> float:
+		"""How alike two screens are (0 = different screens, higher = more alike)."""
+		if len(sig) >= MIN_SIGNATURE and len(other) >= MIN_SIGNATURE:
+			score = similarity(sig, other)
+			return score if score >= SAME_SCREEN else 0.0
+		if pic is not None and other_pic is not None:
+			d = picture_distance(pic, other_pic)
+			return 1 - d / FINGERPRINT_SIZE ** 2 if d <= SAME_PICTURE else 0.0
+		score = similarity(sig, other)  # no picture to compare: as before
+		return score if score >= SAME_SCREEN else 0.0
 
 	def first_step(self, sid: str) -> int:
 		return next((s for i, _, s, _ in self.screens if i == sid), 0)
@@ -195,10 +253,31 @@ def screen_title(elements: List[Element]) -> str:
 	return " / ".join(names)[:90] or "(no text)"
 
 
-def format_elements(elements: List[Element]) -> str:
+def covered_by_keyboard(elements: List[Element], top: int, bottom: int) -> Set[int]:
+	"""Indexes of the elements whose centre is under the on-screen keyboard (they cannot be tapped)."""
+	if bottom <= top:
+		return set()
+	return {e.index for e in elements if top <= e.cy <= bottom}
+
+
+def keyboard_note(elements: List[Element], covered: Set[int], top: int, bottom: int, estimated: bool) -> str:
+	where = f"the bottom of the screen (about y {top}-{bottom})" if estimated else f"y {top}-{bottom}"
+	note = f"The on-screen keyboard is open and covers {where}."
+	if covered:
+		hidden = [e for e in elements if e.index in covered]
+		listed = ", ".join(f'[{e.index}] {e.kind} "{e.name}"' if e.name else f"[{e.index}] {e.kind}" for e in hidden[:8])
+		more = f" and {len(hidden) - 8} more" if len(hidden) > 8 else ""
+		note += (f" Hidden behind it: {listed}{more}. Do not tap them now: call hide_keyboard (or scroll) first. "
+				 "If an important button (submit, save, sign in, next) stays hidden while you type and the screen "
+				 "does not scroll to it, report it as a layout issue.")
+	return note
+
+
+def format_elements(elements: List[Element], covered: Optional[Set[int]] = None) -> str:
 	if not elements:
 		return "(the UI tree is empty: the app may draw everything itself, e.g. a game or a canvas. Use tap_xy on what you see in the screenshot.)"
-	lines = [e.describe() for e in elements[:MAX_LISTED]]
+	covered = covered or set()
+	lines = [e.describe() + (" (under keyboard)" if e.index in covered else "") for e in elements[:MAX_LISTED]]
 	if len(elements) > MAX_LISTED:
 		lines.append(f"... {len(elements) - MAX_LISTED} more elements below; scroll or use tap_xy.")
 	return "\n".join(lines)
@@ -227,6 +306,41 @@ def front_app_note(app_package: Optional[str], front: Optional[str]) -> Tuple[Op
 	return (f"You are OUTSIDE the app under test: another app is in front ({front}). If the flow needs it (Google "
 			f"sign-in, a share sheet, the browser for a link) finish that step; otherwise press_back or call "
 			f"relaunch_app to return to {app_package}."), True
+
+
+# Words of a failure (not of a validation message about input, which is the app working).
+FAILURE_RE = re.compile(
+	r"\b(unable to|failed|failure|fails?|something went wrong|went wrong|couldn'?t|could not|can'?t load|cannot load|"
+	r"error|errors|try again|timed? ?out|no internet|unavailable|not available|crash(?:ed|es)?|not respond\w*|"
+	r"stuck|did not load|didn'?t load|does not load|doesn'?t load|not load\w*|never load\w*|blank screen)\b",
+	re.I,
+)
+# "no errors", "without any crash", "did not crash"...: a sentence saying nothing went wrong.
+NO_FAILURE_RE = re.compile(r"\b(no|without|zero|never|not any|did not|didn'?t)\b[^.]{0,25}\b(errors?|crash\w*|fail\w*|issues?|problems?)\b", re.I)
+_STOP = {"the", "this", "that", "with", "when", "then", "from", "into", "after", "before", "screen", "app",
+		 "page", "button", "shows", "showed", "shown", "while", "were", "which", "there", "their", "also"}
+
+
+def error_texts(elements: List[Element]) -> List[str]:
+	"""Text on screen that reads like a failure (\"Unable to load complaints\"). Fields are left out."""
+	return [e.name for e in elements
+			if e.name and e.kind != "field" and len(e.name) <= 160 and FAILURE_RE.search(e.name)]
+
+
+def failure_sentences(text: str) -> List[str]:
+	"""The sentences of a summary that report something going wrong."""
+	sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text or "") if s.strip()]
+	return [s for s in sentences if FAILURE_RE.search(s) and not NO_FAILURE_RE.search(s)]
+
+
+def _words(text: str) -> Set[str]:
+	return {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in _STOP}
+
+
+def covered_by_issue(sentence: str, issue_texts: Sequence[str]) -> bool:
+	"""Whether an issue already reports what a sentence of the summary describes (2 shared words)."""
+	words = _words(sentence)
+	return any(len(words & _words(t)) >= 2 for t in issue_texts)
 
 
 def crash_lines(lines: Sequence[str]) -> List[str]:

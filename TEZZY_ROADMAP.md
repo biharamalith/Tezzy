@@ -31,7 +31,7 @@ Each phase below moves toward that. Do the phases in order; tasks inside a phase
 Nothing else matters until the new loop works on a real phone.
 
 - [x] **0.0 Single-agent loop** — one tool-calling agent with memory; sees the screenshot and element list; logcat crashes; accessibility check; report.md + findings.json. *(Done: `b05fa55`.)*
-- [~] **0.1 First real-device runs** (S) — run the AI Agent tab on a phone with 2–3 apps. Fix whatever breaks.
+- [x] **0.1 First real-device runs** (S) — run the AI Agent tab on a phone with 2–3 apps. Fix whatever breaks. *(Confirmed on a phone, 6 Dec 2026: the agent, personas, recording, keyboard, leaving the app and bug check all work.)*
   - *Done so far (`4d9acb7`):*
     - `adb uiautomator dump` no longer runs while Appium is connected (it killed the UiAutomator2 server);
     - Gemini taps on a 0–1000 grid, converted to device pixels;
@@ -58,25 +58,29 @@ Nothing else matters until the new loop works on a real phone.
 
 ## Phase 1 — Make the agent smarter and cheaper
 
-- [~] **1.1 Know when the app is left** (S) — built, to confirm on a phone:
+- [x] **1.1 Know when the app is left** (S) — built and confirmed on a phone (6 Dec 2026):
   - each step Tezzy reads the app in front (`dumpsys window`) and tells the agent when it is not the app under test: the home screen (the app closed or went to the background: report it if the last action should not have left it), another app (Chrome, Google sign-in: finish that step if the flow needs it, else come back), or an Android system dialog (a permission request to answer, or "App isn't responding" to report), which does not count as leaving;
   - a `relaunch_app` tool brings the app back as tapping its icon does (`monkey -p <package>`, state kept), offered only when the app under test is known (the Appium session's package, else the app in front at the start);
   - a safety net: 4 steps in a row outside the app and Tezzy brings it back by itself, at most 3 times a run, and tells the agent.
-- [ ] **1.2 Keyboard awareness** (S) — read whether the keyboard is shown (`dumpsys input_method`). Tell the agent, and add a `hide_keyboard` tool. This catches "button hidden by keyboard" bugs.
+- [x] **1.2 Keyboard awareness** (S) — built and confirmed on a phone (6 Dec 2026) (`drivers/keyboard.rs`):
+  - each step Tezzy reads whether the on-screen keyboard is open and which rows it covers: `dumpsys input_method` (`mInputShown`, or `mImeWindowVis` on newer Android) and the keyboard window's frame and content insets from `dumpsys window InputMethod`; when the position is unknown, the bottom 40% is assumed and said so; when nothing can be read, the agent is told nothing, as before;
+  - the agent is told what is hidden ("Hidden behind it: [7] button "Sign in""), covered elements are marked *(under keyboard)* in the list, and a `tap_element` on one is refused with the reason, instead of typing a letter;
+  - a `hide_keyboard` tool (Appium's hideKeyboard; safer than Back, which can close the page);
+  - the brief asks to report a form whose main button stays hidden by the keyboard with no way to scroll to it.
 - [ ] **1.3 More gestures** (S) — `long_press(index)`, and `scroll` inside a specific list element, not only the whole screen.
 - [ ] **1.4 Cheaper screenshots** (S) — send screenshots at half resolution (Pillow in the engine) with `detail` configurable. Check tap accuracy stays within ~20 px after the change.
   *Done when:* cost per run drops ≥ 40% on the benchmark with no loss of bugs found.
 - [ ] **1.5 Cost and model settings in the UI** (S) — choose the provider order and model in the AI Agent tab (today only in `.env`), and show tokens and estimated cost live and in the report.
 - [ ] **1.6 Smarter stopping** (S) — end early when no new screen has been seen for N actions, and say so in the report. Needs 1.8 on apps with no labels.
 - [x] **1.7 Retire the old AI chain** — removed together with the Smoke Check tab, including its free rule-based mode, and the Scenarios tab. *(Done: `fed8fbf`.)*
-- [ ] **1.8 Tell screens apart on apps with no labels** (S) — screens are identified by their element text, so a Flutter app with no accessibility labels reports "Screens reached: 1" after visiting ~10 screens. When the element list is empty, fingerprint the screenshot instead (perceptual hash).
-- [ ] **1.9 File every failure as an issue** (S) — on DROPP the agent saw "Unable to load complaints" and only mentioned it in the summary. Tell it to report error screens and failed loads with `report_issue`, and add a check that flags error-looking summaries with no matching issue.
-- [ ] **1.10 Find the cause of mid-run Appium drops** (S) — on DROPP the UiAutomator2 server restarted twice, right after tapping *Account* and *Submit Complaint*, with USB stable both times. Auto-reconnect covers it, but each drop costs a step. Capture the Appium server log during a run to find the cause.
-- [~] **1.11 Lessons from `mobile-agent-testers`' brief** (S) — built, to confirm on a phone:
+- [x] **1.8 Tell screens apart on apps with no labels** (S) — screens with fewer than 3 controls to compare are identified by a fingerprint of their screenshot (a 256-bit difference hash; status bar, navigation bar and an open keyboard left out, so a clock does not make a new screen; same screen when at most 30 bits differ, tuned on real DROPP runs). The "nothing changed after your last action" check uses it too, so a no-label app is no longer told "nothing changed" on every step. On the two DROPP runs that reported 1 screen: 18 and 21 screens, matching the screenshots.
+- [x] **1.9 File every failure as an issue** (S) — on DROPP the agent saw "Unable to load complaints" and only mentioned it in the summary. Now: (1) the brief says every error message or failed load is reported at once, even when it looks like a server problem (a validation message about typed input is not a failure); (2) failure text in the element list ("Unable to…", "Something went wrong", "Try again"…) is pointed out to the agent, once per message; (3) when the run ends, a summary sentence that reports a failure no issue covers makes Tezzy ask the agent to file it (only `report_issue` offered; the summary is kept).
+- [~] **1.10 Find the cause of mid-run Appium drops** (S) — evidence is now kept, the cause is still to read: Appium writes its log to `<app data>/logs/appium.log` (with timestamps; the previous session's kept as `appium.prev.log`), and each mid-run drop saves `drops/drop-NN/` in the run folder (the end of Appium's log, the phone's log since the last step, `what-happened.txt`), with the likely cause read from known patterns (low memory, test server killed or crashed, adb lost the phone, connection reset, idle timeout) and listed under *Connection drops* in report.md. **Next drop on DROPP: open its `what-happened.txt` to see the cause.**
+- [x] **1.11 Lessons from `mobile-agent-testers`' brief** (S) — built and confirmed on a phone (6 Dec 2026):
   - before reporting that a setting does nothing, leave the screen it changes and open it again *(already in the brief)*;
   - a blocked step is a finding, not the end: change one thing at a time (another e-mail, lower case, a longer password, scroll, another button), at most 4 attempts *(examples added)*;
   - the accessibility check skips the width or height of an element that is cut by the screen edge or by a scrolling list around it, which removes false "small target" alarms *(done, with tests)*.
-- [~] **1.12 Screen recording** (S) — built, to confirm on a phone. Free: Android's own `screenrecord`, at half resolution.
+- [x] **1.12 Screen recording** (S) — built and confirmed on a phone (6 Dec 2026). Free: Android's own `screenrecord`, at half resolution.
   - **Recording bar** under the phone mirror: Record, then Stop any time, with a timer. Recordings made by hand go to `recordings/rec-<date-time>/part-01.mp4`...
   - **Agent runs** with *Record screen* on start a recording by themselves; the same bar can pause or stop it. Parts go to the run folder as `run-01.mp4`..., linked from the report and the app. A run never stops a recording you started by hand. You can stop a run's recording early from the bar.
   - `screenrecord` stops at 3 minutes, so a new part starts every 170 s. Joining the parts into one file would need ffmpeg.
@@ -111,8 +115,8 @@ Scenario-based testing (the proposal's headline feature) is replaced by somethin
 
 One phone can still test many users.
 
-- [~] **4.1 Personas** (S) — built, to confirm on a phone: 9 built-in personas (behaviour text plus phone settings) in `features/agent/personas.ts`: the 4 behaviour personas, plus large text, largest text with high contrast, dark mode, Spanish and Arabic (right to left). A JSON file of your own personas is still to do.
-- [~] **4.2 Apply the phone settings before a run, restore them after** (M) — built, to confirm on a phone (`drivers/device_setup.rs`):
+- [x] **4.1 Personas** (S) — built and confirmed on a phone (6 Dec 2026): 9 built-in personas (behaviour text plus phone settings) in `features/agent/personas.ts`: the 4 behaviour personas, plus large text, largest text with high contrast, dark mode, Spanish and Arabic (right to left). A JSON file of your own personas is still to do.
+- [x] **4.2 Apply the phone settings before a run, restore them after** (M) — built and confirmed on a phone (6 Dec 2026) (`drivers/device_setup.rs`):
   - font size (`settings put system font_scale`), dark mode (`cmd uimode night`), app language of the app under test (`cmd locale set-app-locales`, Android 13+), high-contrast text, animations off;
   - *Phone settings for this run* in the AI Agent tab, filled from the persona and editable;
   - the phone's own values are saved first and put back at the end of the run, if the run ends early, and when Tezzy closes;
@@ -146,7 +150,7 @@ One phone can still test many users.
 
 ## Phase 7 — More test modes (mostly new instructions for the agent)
 
-- [~] **7.1 Bug check: reproduce a bug, or check that it is fixed** (S) — built, to confirm on a phone. *Bug check* mode in the AI Agent tab:
+- [x] **7.1 Bug check: reproduce a bug, or check that it is fixed** (S) — built and confirmed on a phone (6 Dec 2026). *Bug check* mode in the AI Agent tab:
   - **Reproduce a bug** (does it happen?) or **Check a fix** (it was fixed: is it gone?). The agent follows the report's steps and calls `bug_verdict`: reproduced / not reproduced / unclear, worded for the question (*Not fixed* / *Fixed* when checking a fix), with screenshots and the steps it followed. The verdict opens the report; with no verdict the result is *unclear*.
   - The bug comes from pasted text (Jira, e-mail, chat, anything), a **GitHub issue** (`owner/repo#123` or its URL: the `gh` CLI when signed in, so private repos work, else GitHub's public API; comments included) or a **Trello card** URL (public boards; private ones need `TRELLO_KEY` and `TRELLO_TOKEN`, or paste the text).
   - Not yet: a Trello card was not tried for real (no public test card); Jira or Linear links are pasted as text.

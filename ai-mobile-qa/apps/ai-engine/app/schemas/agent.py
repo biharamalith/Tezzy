@@ -123,9 +123,22 @@ class AgentStepInput(BaseModel):
 	last_action_result: Optional[str] = Field(default=None, max_length=2000)
 	# The package of the app in front of the phone, read each step (None: could not tell).
 	foreground_package: Optional[str] = Field(default=None, max_length=200)
+	# The on-screen keyboard, read each step (None: could not tell).
+	keyboard: Optional["KeyboardIn"] = None
 
 
-ActionType = Literal["tap", "swipe", "type_text", "back", "wait", "relaunch"]
+class KeyboardIn(BaseModel):
+	shown: bool
+	# The rows of the screen it covers, in device pixels (top..bottom).
+	top: int = 0
+	bottom: int = 0
+	# True when the phone did not say where it is and the usual bottom 40% is assumed.
+	estimated: bool = False
+
+
+AgentStepInput.model_rebuild()
+
+ActionType = Literal["tap", "swipe", "type_text", "back", "wait", "relaunch", "hide_keyboard"]
 
 
 class DeviceAction(BaseModel):

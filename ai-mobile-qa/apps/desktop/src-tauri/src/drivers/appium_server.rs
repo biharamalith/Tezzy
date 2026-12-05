@@ -30,6 +30,17 @@ fn server_store() -> &'static Mutex<Option<AppiumServerHandle>> {
 
 const DEFAULT_APPIUM_PORT: u16 = 4723;
 
+/// Where the Appium server Tezzy started writes its log (None: Appium was started elsewhere).
+static APPIUM_LOG: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+
+fn appium_log_store() -> &'static Mutex<Option<PathBuf>> {
+    APPIUM_LOG.get_or_init(|| Mutex::new(None))
+}
+
+pub fn appium_log_path() -> Option<PathBuf> {
+    appium_log_store().lock().ok().and_then(|g| g.clone())
+}
+
 /// Finds appium by probing known npm-global locations.
 /// Tauri processes do not inherit the full shell PATH, so we check
 /// %APPDATA%\npm\ and other common locations directly.
@@ -111,10 +122,24 @@ pub async fn start_appium_server(app: &AppHandle, port: Option<u16>) -> Result<S
     emit_log(app, LogLevel::Info, format!("[appium] Spawning: {} --address 127.0.0.1 --port {}", appium_path.display(), port)).ok();
     emit_appium_state(app, "starting", Some(format!("Starting on port {}...", port)), Some(port)).ok();
 
+    // Appium's own log, kept so a mid-run drop can be explained (roadmap 1.10). The last
+    // session's log is kept as appium.prev.log; the agent copies the end of it when a run drops.
+    let log_path = tauri::api::path::app_local_data_dir(&app.config())
+        .map(|d| d.join("logs").join("appium.log"));
+    if let Some(path) = &log_path {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::rename(path, path.with_file_name("appium.prev.log"));
+    }
+
     let mut cmd = Command::new(&appium_path);
-    cmd.args(["--address", "127.0.0.1", "--port", &port.to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+    cmd.args(["--address", "127.0.0.1", "--port", &port.to_string()]);
+    if let Some(path) = &log_path {
+        cmd.arg("--log").arg(path).args(["--log-timestamp", "--local-timezone"]);
+    }
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    *appium_log_store().lock().unwrap() = log_path.clone();
     for (k, v) in android_env_vars() {
         emit_log(app, LogLevel::Info, format!("[appium] env {}={}", k, if k == "PATH" { "<path>".to_string() } else { v.clone() })).ok();
         cmd.env(k, v);

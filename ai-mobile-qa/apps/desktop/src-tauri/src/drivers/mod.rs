@@ -5,6 +5,7 @@ pub mod appium_client;
 pub mod appium_server;
 pub mod device_setup;
 pub mod device_signals;
+pub mod keyboard;
 pub mod screen_recorder;
 pub mod scrcpy;
 pub mod window_embed;

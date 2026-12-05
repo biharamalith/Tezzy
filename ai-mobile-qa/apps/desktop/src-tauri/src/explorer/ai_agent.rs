@@ -24,7 +24,9 @@ use crate::drivers::appium_client;
 use crate::drivers::appium_server::ensure_appium_running;
 use crate::drivers::device_signals;
 use crate::drivers::device_setup::{self, DeviceSetup, RestoreGuard};
+use crate::drivers::keyboard;
 use crate::drivers::screen_recorder;
+use crate::explorer::drops::{self, DropRecord};
 use crate::explorer::run_end::{self, EndInfo};
 use crate::drivers::uihierarchy::{get_screen_size, parse_elements, UiElement};
 
@@ -392,6 +394,12 @@ async fn execute(app: &AppHandle, session_id: &str, serial: &str, action: &Value
 			}
 		}
 		"back" => appium_client::back(app, session_id, None).await,
+		"hide_keyboard" => match appium_client::hide_keyboard(app, session_id, None).await {
+			Ok(()) => Ok(()),
+			// Already closed is the result wanted.
+			Err(e) if e.to_lowercase().contains("not present") || e.to_lowercase().contains("not shown") => Ok(()),
+			Err(e) => Err(e),
+		},
 		"relaunch" => match app_package {
 			Some(pkg) => device_setup::relaunch(serial, pkg).await,
 			None => Err("the app under test is not known".to_string()),
@@ -558,6 +566,9 @@ pub async fn run_ai_agent(
 	let mut end_detail: Option<EndInfo> = None;
 	let mut error: Option<String> = None;
 	let mut reconnects: u32 = 0;
+	// 1.10: evidence of each mid-run drop, and the action before it.
+	let mut drop_records: Vec<DropRecord> = Vec::new();
+	let mut last_label = "(start of the run)".to_string();
 	let mut req_done: u32 = 0;
 	// Observations in a row with another app (or the home screen) in front of the app under test.
 	let mut outside_streak: u32 = 0;
@@ -581,6 +592,8 @@ pub async fn run_ai_agent(
 							run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
 							action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None, requirements_done: req_done, requirements_total: req_total,
 						});
+						let n = drop_records.len() as u32 + 1;
+						drop_records.push(drops::capture(&serial, &run_dir, n, step, &last_label, &truncate(&e, 300)).await);
 						match reconnect_during_run(app, &serial, &mut reconnects).await {
 							Ok(id) => {
 								session_id = id;
@@ -656,6 +669,7 @@ pub async fn run_ai_agent(
 			"elements": elements,
 			"crash_log": crash_log,
 			"foreground_package": front,
+			"keyboard": keyboard::read(&serial).await,
 			"last_action_result": last_result,
 		});
 		let resp = match post_step(app, &body).await {
@@ -688,6 +702,7 @@ pub async fn run_ai_agent(
 		// Act.
 		let action = resp.get("action").cloned().unwrap_or(Value::Null);
 		let label = str_of(&action, "label").unwrap_or_else(|| "?".to_string());
+		last_label = label.clone();
 		emit_log(
 			app,
 			LogLevel::Info,
@@ -713,6 +728,8 @@ pub async fn run_ai_agent(
 					run_id: run_id.clone(), step, max_actions, actions_taken, status: "reconnecting".to_string(),
 					action: None, thought: None, screen_id: None, new_screen: false, findings_count, screenshot: None, requirements_done: req_done, requirements_total: req_total,
 				});
+				let n = drop_records.len() as u32 + 1;
+				drop_records.push(drops::capture(&serial, &run_dir, n, step, &last_label, &truncate(&result, 300)).await);
 				match reconnect_during_run(app, &serial, &mut reconnects).await {
 					Ok(id) => {
 						session_id = id;
@@ -797,7 +814,8 @@ pub async fn run_ai_agent(
 				.and_then(|m| m.as_str().map(str::to_string))
 				.unwrap_or_default();
 			let report_path = run_dir.join("report.md");
-			match std::fs::write(&report_path, with_recording_section(markdown, &videos)) {
+			let markdown = format!("{}{}", with_recording_section(markdown, &videos), drops::report_section(&drop_records));
+			match std::fs::write(&report_path, markdown) {
 				Ok(()) => result.report_path = Some(report_path.to_string_lossy().to_string()),
 				Err(e) => {
 					emit_log(app, LogLevel::Error, format!("[agent] cannot write report.md: {}", e)).ok();

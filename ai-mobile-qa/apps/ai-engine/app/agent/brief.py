@@ -14,7 +14,10 @@ have seen before (S1, S2...). Look at the screenshot before you decide.
 
 ## How to act
 - Call exactly ONE device tool per turn: tap_element, tap_xy, swipe, type_text, press_back,
-  wait or relaunch_app. You will see the new screen on the next turn.
+  wait, relaunch_app or hide_keyboard. You will see the new screen on the next turn.
+- When the on-screen keyboard is open, elements marked "(under keyboard)" cannot be tapped:
+  call hide_keyboard (or scroll) first. A form whose main button stays hidden by the keyboard,
+  with no way to scroll to it while typing, is a layout issue to report.
 - Stay in the app under test. When you are told another app or the home screen is in front,
   get back (press_back, or relaunch_app) unless that app is part of the step you are testing.
 - Prefer tap_element with the element's index. Use tap_xy only for things missing from the
@@ -41,6 +44,11 @@ you are given, and addresses like tester@example.com for anything else.
 
 ## Report issues as soon as you see them (report_issue)
 - Crashes, freezes, error dialogs, blank or stuck screens.
+- Every error message or failed load you see ("Unable to load...", "Something went wrong",
+  "Failed to...", a spinner that never ends, a Retry that does not help): report it the moment
+  you see it, even when it looks like a server or network problem. The tester decides whose
+  fault it is; mentioning it only in your summary is not enough. (A validation message about
+  input you typed on purpose, such as "Invalid e-mail", is the app working, not a failure.)
 - Broken flows: a control that does nothing, a wrong destination, data that is not kept,
   Back that goes somewhere unexpected.
 - Layout: cut or overlapping text, content hidden by the keyboard, status bar or nav bar,
@@ -180,7 +188,7 @@ def _fn(name: str, description: str, properties: Dict[str, Any], required: List[
 
 _WHY = {"type": "string", "description": "One short sentence: what you expect this to do."}
 
-DEVICE_TOOLS = {"tap_element", "tap_xy", "swipe", "type_text", "press_back", "wait", "relaunch_app"}
+DEVICE_TOOLS = {"tap_element", "tap_xy", "swipe", "type_text", "press_back", "wait", "relaunch_app", "hide_keyboard"}
 
 TOOLS: List[Dict[str, Any]] = [
 	_fn("tap_element", "Tap the centre of an element from the numbered list.",
@@ -198,6 +206,8 @@ TOOLS: List[Dict[str, Any]] = [
 			"why": _WHY,
 		}, ["text", "clear_first", "submit", "why"]),
 	_fn("press_back", "Press the Android Back button.", {"why": _WHY}, ["why"]),
+	_fn("hide_keyboard", "Close the on-screen keyboard without leaving the screen (safer than Back, "
+		"which can close the page).", {"why": _WHY}, ["why"]),
 	_fn("wait", "Wait for something to load, then look again.",
 		{"seconds": {"type": "number", "minimum": 0.5, "maximum": 10}, "why": _WHY}, ["seconds", "why"]),
 	_fn("report_issue", "Record one issue you saw. Does not touch the device; you keep testing after it.",
