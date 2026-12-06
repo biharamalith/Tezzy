@@ -11,7 +11,7 @@ The output is `docs/srs-traceability.md` (repo root), plus new tasks in `TEZZY_R
 
 ## Ground rules
 
-- **Verify against code, builds and runs. Never against the project documents.** `TEZZY_CONTEXT.md`, `TEZZY_PROJECT_STATUS.md`, `PROJECT_PROPOSAL.md`, `SUPERVISOR_REPORT.md`, `.kiro/specs/` and `ai-mobile-qa/docs/` describe older designs and claim things that are not true (e.g. "production-ready", ">80% success", the Smoke Check and Scenarios tabs). Use them only to understand what a requirement meant.
+- **Verify against code, builds and runs. Never against the project documents.** `PROJECT_PROPOSAL.md`, `SUPERVISOR_REPORT.md`, `.kiro/specs/` and `ai-mobile-qa/docs/` describe older designs and claim things that are not true; `TEZZY_CONTEXT.md` and `TEZZY_PROJECT_STATUS.md` were rewritten on 6 December 2026 but can still fall behind the code (e.g. "production-ready", ">80% success", the Smoke Check and Scenarios tabs). Use them only to understand what a requirement meant.
 - **Every "Done" needs evidence**: a `path:line` that implements it, a passing test or build, or a run result. No evidence → not Done.
 - **Do not change app code during the check.** Report; the user decides what to build.
 - Quote the SRS's own requirement IDs (FR-1, NFR-3, 3.2.1...). If it has none, number them `R-01`, `R-02`... in document order and say so.

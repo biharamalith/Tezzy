@@ -1,3 +1,10 @@
+> **Note (6 December 2026).** This is the proposal as submitted in April 2026, kept as a record. Two of its
+> claims no longer describe the project: it is a working prototype, not "production-ready", and the
+> ">80% goal completion" target was replaced. The multi-agent LangGraph design and hand-written scenarios
+> became one tool-calling agent driven by a goal, the app's SRS, or a bug report. Success is now measured
+> on a benchmark app with planted bugs (bugs found, false reports, screens reached, cost). Current design:
+> `TEZZY_CONTEXT.md` and `docs/supervisor-briefing.html`.
+
 # Tezzy: Local-First AI-Assisted Mobile QA Testing System
 
 **Student Name:** [Your Name]  

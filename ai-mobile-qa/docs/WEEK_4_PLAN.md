@@ -1,3 +1,6 @@
+> **Historical (March 2026).** Describes early weeks of Tezzy, including the Smoke Check, Scenarios and
+> LangGraph designs that no longer exist. For the current design see `TEZZY_CONTEXT.md` at the repository root.
+
 # Tezzy — Week 4 Plan
 
 ## Status snapshot (carried over from Week 3)

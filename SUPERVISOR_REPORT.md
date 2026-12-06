@@ -1,3 +1,8 @@
+> **Superseded (6 December 2026).** This March 2026 report describes the scenario-based pivot, which was
+> itself replaced by one tool-calling agent on 30 November 2026. Its claims of a "production-ready" system
+> and a ">80% success rate" were never measured and are not true: Tezzy is a working prototype, and its
+> numbers will come from the benchmark (roadmap 0.2). The current briefing is `docs/supervisor-briefing.html`.
+
 # Final Project Report: Tezzy AI-Assisted Mobile QA System
 
 **Student:** [Your Name]  

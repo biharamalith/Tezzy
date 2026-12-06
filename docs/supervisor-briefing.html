@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tezzy technical briefing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical briefing a student hands their supervisor; calm, exact, complete
+   IDEA an engineering audit report: the finding first, then the mechanism, then the evidence
+   PICTURE the system architecture drawn as it really runs: three processes, the phone, the AI provider
+   COLOUR white ground, ink #101418, slate rules, one warm yellow #ffd84a for the agent loop and the key result
+   TYPE Manrope 800 for titles, Manrope for text, JetBrains Mono for file names
+   LAYOUT title and conclusion across the top, the diagram full width beneath; then one column of sections */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--slate:light-dark(#56616d,#9ba7b3);--line:light-dark(#dfe4e9,#2a323a);--panel:light-dark(#f4f6f8,#171d23);--yel:#ffd84a;--yink:#101418;--good:light-dark(#0b7a43,#4cc38a);--warn:light-dark(#a15c00,#f0b45a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0 0 14px;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:800;margin:0 0 12px;text-wrap:balance}
+h3{font-size:19px;line-height:1.3;margin:28px 0 6px;font-weight:700}
+p{margin:0 0 14px;max-width:72ch}
+.lead{font-size:18px;max-width:78ch}
+.muted{color:var(--slate)}
+.small{font-size:14px}
+code,.f{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-size:.86em;overflow-wrap:anywhere}
+.f{color:var(--slate)}
+a{color:inherit;text-underline-offset:3px}
+.top{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px;align-items:end}
+.key{background:var(--yel);color:var(--yink);padding:20px 22px;border-radius:10px}
+.key b{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin-bottom:6px}
+.key span{font-size:15px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:26px}
+.figs div{padding:14px 16px 14px 0}
+.figs b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.figs span{font-size:14px;color:var(--slate)}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .scroll{display:flex;gap:4px;padding:8px max(5vw,16px);max-width:100%}
+nav.toc a{flex:none;text-decoration:none;font-size:14px;font-weight:600;padding:8px 10px;border-radius:6px;color:var(--slate)}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--panel);color:var(--ink);outline:none}
+.scroll{overflow-x:auto}
+section{border-top:1px solid var(--line)}
+figure{margin:20px 0 0}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--slate);margin-top:10px;max-width:90ch}
+svg text{font-family:Manrope,system-ui,sans-serif;fill:currentColor}
+.bx{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.hot{fill:var(--yel);stroke:none}
+.hot+text,.ht{fill:var(--yink)}
+.bound{fill:none;stroke:var(--slate);stroke-width:1.2;stroke-dasharray:6 6}
+.ln{stroke:currentColor;stroke-width:1.6;fill:none}
+.lg{stroke:var(--slate);stroke-width:1.4;fill:none}
+.lf{stroke:var(--slate);stroke-width:1;stroke-dasharray:3 5;fill:none}
+.t1{font-size:16px;font-weight:800}
+.t2{font-size:13px}
+.t3{font-size:12px;fill:var(--slate)}
+.tl{font-size:12.5px;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:14px 0 6px}
+th{text-align:left;font-size:13px;color:var(--slate);font-weight:700;border-bottom:1.5px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--line);padding:9px 12px 9px 0;vertical-align:top}
+td:first-child{font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grp td{background:var(--panel);font-weight:800;padding-left:8px;border-bottom:0}
+.feat{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:8px 28px;padding:18px 0;border-bottom:1px solid var(--line)}
+.feat h3{margin:0 0 6px}
+.feat p{margin-bottom:8px}
+.feat .f{display:block;font-size:13px;line-height:1.5}
+ol.steps{padding-left:22px;max-width:78ch}
+ol.steps li{margin-bottom:10px}
+ul{padding-left:22px;max-width:78ch}
+li{margin-bottom:6px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+.note{border-left:3px solid var(--yel);padding:4px 0 4px 14px;margin:16px 0;max-width:78ch}
+.qa h3{margin-top:22px}
+.qa p{margin-bottom:6px}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.todo{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+footer{color:var(--slate);font-size:14px}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr)}.feat{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--slate);font-weight:600;flex:none;max-width:40%}.stack td.n{white-space:normal}.grp td::before{content:none}}
+</style>
+</head>
+<body>
+
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Tezzy: how it works, part by part</h1>
+    <p class="lead">Tezzy is a desktop app that tests Android apps on a real phone with an AI agent. The agent looks at each screen, decides one action, Tezzy performs it on the phone, and the agent reports every bug it sees with screenshots. It can explore freely, check the app against its SRS, or reproduce a reported bug.</p>
+    <p class="muted small">Written from the code as it is on 6 December 2026 (commit <code>d25605a</code> plus the uncommitted API-key work). Every file named here exists in <code>ai-mobile-qa/apps/</code>.</p>
+   </div>
+   <div class="key"><b>29 actions, 2 real bugs</b><span>First full run on a real phone (DROPP, a Flutter app, on a vivo V2027, Android 12). The agent survived two connection drops and found a garbled validation message and a "My Complaints" screen that failed to load.</span></div>
+  </div>
+  <div class="figs">
+   <div><b>3</b><span>programs working together</span></div>
+   <div><b>≈ 14,600</b><span>lines of app code (Rust 6,700 · TS 4,900 · Python 2,900)</span></div>
+   <div><b>8</b><span>device tools the agent can call</span></div>
+   <div><b>3</b><span>test modes: explore, SRS, bug check</span></div>
+   <div><b>80 / 80</b><span>Python tests pass (run today)</span></div>
+  </div>
+
+  <figure>
+   <svg viewBox="0 0 1000 560" role="img" aria-label="Architecture: the React UI and Rust core run in one desktop window; the Rust core drives the phone through ADB, Appium and scrcpy and talks to a local Python AI engine, which is the only part that calls the cloud AI provider.">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <rect class="bound" x="16" y="16" width="714" height="452" rx="14"/>
+    <text class="t3" x="36" y="46">Your computer: everything here runs locally</text>
+
+    <rect class="bx" x="50" y="70" width="290" height="84" rx="10"/>
+    <text class="t1" x="66" y="104">React UI (TypeScript)</text>
+    <text class="t2" x="66" y="130">5 tabs · forms · live progress</text>
+
+    <rect class="hot" x="50" y="220" width="290" height="110" rx="10"/>
+    <text class="t1 ht" x="66" y="254">Rust core (Tauri)</text>
+    <text class="t2 ht" x="66" y="280">agent run loop · device control</text>
+    <text class="t2 ht" x="66" y="302">run folders · reports · recording</text>
+
+    <rect class="hot" x="460" y="220" width="250" height="110" rx="10"/>
+    <text class="t1 ht" x="476" y="254">Python AI engine</text>
+    <text class="t2 ht" x="476" y="280">FastAPI · 127.0.0.1:8010</text>
+    <text class="t2 ht" x="476" y="302">agent brain · SRS · grouping</text>
+
+    <rect class="bx" x="780" y="200" width="200" height="150" rx="14"/>
+    <text class="t1" x="796" y="234">AI provider (cloud)</text>
+    <text class="t2" x="796" y="262">Gemini Flash-Lite</text>
+    <text class="t2" x="796" y="286">then Groq (fallback)</text>
+    <text class="t2" x="796" y="310">then OpenAI / OpenRouter</text>
+
+    <rect class="bx" x="780" y="400" width="200" height="130" rx="14"/>
+    <text class="t1" x="796" y="434">Android phone</text>
+    <text class="t2" x="796" y="460">real device over USB</text>
+    <text class="t2" x="796" y="484">the app under test</text>
+
+    <rect class="bx" x="50" y="380" width="80" height="56" rx="8"/>
+    <text class="t2" x="90" y="413" text-anchor="middle" font-weight="700">ADB</text>
+    <rect class="bx" x="142" y="380" width="118" height="56" rx="8"/>
+    <text class="t2" x="201" y="404" text-anchor="middle" font-weight="700">Appium</text>
+    <text class="t3" x="201" y="423" text-anchor="middle">UiAutomator2</text>
+    <rect class="bx" x="272" y="380" width="68" height="56" rx="8"/>
+    <text class="t2" x="306" y="413" text-anchor="middle" font-weight="700">scrcpy</text>
+
+    <line class="ln" x1="130" y1="156" x2="130" y2="216" marker-end="url(#ah)"/>
+    <text class="tl" x="140" y="192">invoke</text>
+    <line class="ln" x1="250" y1="218" x2="250" y2="158" marker-end="url(#ah)"/>
+    <text class="tl" x="260" y="192">events</text>
+
+    <line class="ln" x1="342" y1="250" x2="456" y2="250" marker-end="url(#ah)"/>
+    <text class="tl" x="400" y="242" text-anchor="middle">observation</text>
+    <line class="ln" x1="458" y1="300" x2="344" y2="300" marker-end="url(#ah)"/>
+    <text class="tl" x="400" y="320" text-anchor="middle">one action</text>
+
+    <line class="ln" x1="712" y1="250" x2="776" y2="250" marker-end="url(#ah)"/>
+    <text class="tl" x="745" y="242" text-anchor="middle">prompt</text>
+    <line class="ln" x1="778" y1="300" x2="714" y2="300" marker-end="url(#ah)"/>
+    <text class="tl" x="745" y="320" text-anchor="middle">tool call</text>
+
+    <line class="lg" x1="90" y1="330" x2="90" y2="380"/>
+    <line class="lg" x1="201" y1="330" x2="201" y2="380"/>
+    <line class="lg" x1="306" y1="330" x2="306" y2="380"/>
+    <text class="t3" x="356" y="366">started as child processes</text>
+
+    <line class="lg" x1="90" y1="436" x2="90" y2="452"/>
+    <line class="lg" x1="201" y1="436" x2="201" y2="452"/>
+    <line class="lg" x1="306" y1="436" x2="306" y2="452"/>
+    <line class="ln" x1="90" y1="452" x2="776" y2="452" marker-end="url(#ah)"/>
+    <text class="tl" x="560" y="444" text-anchor="middle">USB · adb protocol</text>
+   </svg>
+   <figcaption>The system as it runs. Only the Rust core touches the phone; only the Python engine talks to the AI provider. During a run, the screenshot and the list of on-screen elements are what leave the computer. The yellow parts are the agent loop.</figcaption>
+  </figure>
+ </div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="scroll">
+ <a href="#pitch">One-minute pitch</a><a href="#architecture">Architecture</a><a href="#loop">The agent loop</a><a href="#seeing">How it sees</a><a href="#models">AI models</a><a href="#features">Features</a><a href="#opensource">Open source vs built</a><a href="#data">Data and safety</a><a href="#code">Code map</a><a href="#testing">Testing</a><a href="#changes">Since the proposal</a><a href="#status">Status and limits</a><a href="#questions">Likely questions</a>
+</div></nav>
+
+<main>
+<section class="band" id="pitch"><div class="wrap">
+ <h2>The one-minute pitch: no test scripts, a real phone, evidence for every bug</h2>
+ <p>Manual mobile testing is slow, and scripted testing (Appium scripts, Espresso, Maestro) breaks every time the screens change. Tezzy replaces the script with an AI agent that uses the app the way a tester does: it reads the screen, taps, types, scrolls and goes back, one action at a time, and reports what is wrong.</p>
+ <p>Three things make it more than "an LLM clicking around":</p>
+ <ul>
+  <li><b>Deterministic signals around the model.</b> Code, not the model, detects crashes (from the phone's crash log), small or unlabelled controls (an accessibility check), the keyboard covering buttons, leaving the app, and screens that did not change. The model is told these facts every step.</li>
+  <li><b>Test modes that answer real QA questions.</b> Explore an app as a persona; check every requirement of the app's SRS on the phone; or reproduce a reported bug and check that its fix works.</li>
+  <li><b>A real phone, not an emulator.</b> Tezzy changes the phone's font size, dark mode and language for a persona, mirrors the screen live, records video, and survives USB drops. Everything is restored afterwards.</li>
+ </ul>
+ <p>Every run produces a folder of numbered screenshots, a <code>report.md</code>, a machine-readable <code>findings.json</code> and, optionally, a screen recording.</p>
+</div></section>
+
+<section class="band" id="architecture"><div class="wrap">
+ <h2>Three programs, each with one job</h2>
+ <p>Tezzy is split so that the part that decides (the AI) never touches the phone, and the part that touches the phone never needs to understand AI. This makes each part testable alone and keeps the dangerous actions in one place.</p>
+ <table class="stack">
+  <thead><tr><th>Part</th><th>Language and framework</th><th>Its job</th><th>Talks to</th></tr></thead>
+  <tbody>
+   <tr><td>Desktop UI</td><td>React 18 + TypeScript, built with Vite</td><td>The window: tabs, the agent form, live progress, results, settings. No UI library: plain React with its own theme.</td><td>Rust core, through Tauri <code>invoke</code> (calls) and events (pushed updates)</td></tr>
+   <tr><td>Rust core</td><td>Rust, Tauri 1.5, tokio (async), reqwest (HTTP)</td><td>Owns the phone and the files. Finds and starts Appium and the AI engine, runs the agent loop, executes actions, writes reports. 40 commands are exposed to the UI.</td><td>The phone (ADB, Appium, scrcpy) and the AI engine (HTTP on localhost)</td></tr>
+   <tr><td>AI engine</td><td>Python, FastAPI, Pydantic, the OpenAI SDK</td><td>Owns the agent: its instructions, its tools, its memory (the conversation), screen identity and the checks. Also reads SRS documents and groups duplicate bugs.</td><td>The AI provider (HTTPS). It never touches the phone.</td></tr>
+  </tbody>
+ </table>
+ <h3>How the parts start and connect</h3>
+ <ul>
+  <li>The UI calls a Rust function by name, for example <code>invoke("run_ai_agent_cmd", {options})</code>. All of these wrappers are typed in <span class="f">desktop/src/lib/tauri.ts</span> and registered in <span class="f">src-tauri/src/main.rs</span>.</li>
+  <li>Rust pushes progress back as events: <code>tezzy:agent_turn</code> (each step), <code>tezzy:log</code>, <code>tezzy:screenshot_taken</code>, <code>tezzy:recording_state</code> and others (<span class="f">core/events.rs</span>).</li>
+  <li>When the AI engine is needed, Rust starts it itself: <code>python -m uvicorn app.main:app --host 127.0.0.1 --port 8010</code> from the engine's virtual environment, then polls <code>/v1/health</code> until it answers (<span class="f">drivers/ai_engine_server.rs</span>). If a request is refused because the engine died, Rust restarts it and retries once (<span class="f">commands/ai_engine.rs</span>).</li>
+  <li>Appium is found on disk (npm global install), started on <code>127.0.0.1:4723</code> with its log kept in <code>logs/appium.log</code>, and a UiAutomator2 session is opened on the phone (<span class="f">drivers/appium_server.rs</span>, <span class="f">drivers/appium_client.rs</span>).</li>
+  <li>Small device questions use ADB directly: the crash log, the app in front, the keyboard, screen size and density, phone settings, screen recording.</li>
+ </ul>
+</div></section>
+
+<section class="band" id="loop"><div class="wrap">
+ <h2>The agent loop: observe, decide, act, repeat</h2>
+ <p>A run is one conversation with the model, kept for the whole run. Rust drives the rhythm; the engine adds each new screen to the conversation and gets back exactly one action.</p>
+ <figure>
+  <svg viewBox="0 0 1000 500" role="img" aria-label="Sequence of one step: Rust reads the phone, posts the observation to the engine, the engine asks the model, the model returns one tool call, the engine returns one action, Rust executes it on the phone.">
+   <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+   <rect class="bx" x="45" y="16" width="150" height="38" rx="8"/><text class="t2" x="120" y="40" text-anchor="middle" font-weight="700">Phone</text>
+   <rect class="hot" x="305" y="16" width="150" height="38" rx="8"/><text class="t2 ht" x="380" y="40" text-anchor="middle" font-weight="700">Rust core</text>
+   <rect class="hot" x="565" y="16" width="150" height="38" rx="8"/><text class="t2 ht" x="640" y="40" text-anchor="middle" font-weight="700">Python engine</text>
+   <rect class="bx" x="805" y="16" width="150" height="38" rx="8"/><text class="t2" x="880" y="40" text-anchor="middle" font-weight="700">AI model</text>
+   <line class="lf" x1="120" y1="56" x2="120" y2="480"/><line class="lf" x1="380" y1="56" x2="380" y2="480"/><line class="lf" x1="640" y1="56" x2="640" y2="480"/><line class="lf" x1="880" y1="56" x2="880" y2="480"/>
+
+   <line class="ln" x1="378" y1="95" x2="124" y2="95" marker-end="url(#ah2)"/><text class="tl" x="250" y="87" text-anchor="middle">1  read the screen</text>
+   <line class="ln" x1="122" y1="138" x2="376" y2="138" marker-end="url(#ah2)"/><text class="tl" x="250" y="130" text-anchor="middle">2  screenshot + 4 signals</text>
+   <line class="ln" x1="382" y1="181" x2="636" y2="181" marker-end="url(#ah2)"/><text class="tl" x="510" y="173" text-anchor="middle">3  POST /v1/agent/step</text>
+   <path class="ln" d="M642,214 H684 V236 H646" marker-end="url(#ah2)"/><text class="tl" x="628" y="230" text-anchor="end">4  observation, screen id, checks</text>
+   <line class="ln" x1="642" y1="272" x2="876" y2="272" marker-end="url(#ah2)"/><text class="tl" x="760" y="264" text-anchor="middle">5  history + tools</text>
+   <line class="ln" x1="878" y1="315" x2="644" y2="315" marker-end="url(#ah2)"/><text class="tl" x="760" y="307" text-anchor="middle">6  one tool call</text>
+   <path class="ln" d="M642,348 H684 V370 H646" marker-end="url(#ah2)"/><text class="tl" x="628" y="364" text-anchor="end">7  report_issue? record, ask again</text>
+   <line class="ln" x1="638" y1="408" x2="384" y2="408" marker-end="url(#ah2)"/><text class="tl" x="510" y="400" text-anchor="middle">8  one action (tap 540, 1210)</text>
+   <line class="ln" x1="378" y1="451" x2="124" y2="451" marker-end="url(#ah2)"/><text class="tl" x="250" y="443" text-anchor="middle">9  execute, wait 1.2 s</text>
+  </svg>
+  <figcaption>One step. Steps repeat until the agent calls finish, the action budget is used (30 by default, 100 at most), or the tester presses Stop. Then Rust calls <code>/v1/agent/finish</code> and writes the report.</figcaption>
+ </figure>
+
+ <h3>Each step in detail</h3>
+ <ol class="steps">
+  <li><b>Observe (Rust, <span class="f">explorer/ai_agent.rs</span>).</b> Takes a screenshot through Appium and saves it as <code>01.png</code>, <code>02.png</code>…; reads the UI tree (Appium's page source, XML parsed with quick-xml in <span class="f">drivers/uihierarchy.rs</span>); reads the crash log (<code>logcat -b crash</code> and AndroidRuntime errors, then clears it); reads which app is in front (<code>dumpsys window</code>) and whether the keyboard is open (<code>dumpsys input_method</code>).</li>
+  <li><b>Send (Rust → engine).</b> All of it goes as JSON to <code>POST /v1/agent/step</code>, with the result of the previous action ("ok" or "failed: …").</li>
+  <li><b>Build the observation (engine, <span class="f">agent/session.py</span> and <span class="f">agent/observation.py</span>).</b> The raw tree becomes a numbered element list ("[7] button "Sign in" at (540,1210)"). The engine decides if this is a new screen (S1, S2…), whether the last action changed anything, runs the accessibility check, spots failure text ("Unable to load…"), notes the keyboard and the app in front, and attaches the screenshot.</li>
+  <li><b>Ask the model.</b> The whole conversation goes to the model with the tool list, and the model must call a tool (<code>tool_choice: "required"</code>).</li>
+  <li><b>Handle the answer.</b> <code>report_issue</code>, <code>requirement_result</code> and <code>bug_verdict</code> are recorded in the engine, and the model is asked again in the same step (up to 6 calls). The first device tool ends the step. <code>finish</code> ends the run.</li>
+  <li><b>Translate to an action.</b> <code>tap_element(7)</code> becomes a tap at that element's centre in device pixels; <code>swipe("scroll_down")</code> becomes a drag from 72% to 30% of the screen height; <code>type_text</code> gets the test credentials filled in. Invalid calls (an index that does not exist, a point off the screen, an element under the keyboard) are refused with the reason, and the model tries again.</li>
+  <li><b>Act (Rust).</b> Executes through Appium (tap, swipe, type, back, hide keyboard) or ADB (Enter key, typing fallback, relaunching the app with <code>monkey -p</code>), waits 1.2 seconds, and starts the next step.</li>
+ </ol>
+
+ <h3>The agent's tools (<span class="f">agent/brief.py</span>)</h3>
+ <table class="stack">
+  <thead><tr><th>Tool</th><th>What it does</th><th>Kind</th></tr></thead>
+  <tbody>
+   <tr><td><code>tap_element</code></td><td>Tap an element from the numbered list (the preferred way: no guessing pixels)</td><td>Device</td></tr>
+   <tr><td><code>tap_xy</code></td><td>Tap a point, for things not in the list (Flutter icons, games, canvases)</td><td>Device</td></tr>
+   <tr><td><code>swipe</code></td><td>scroll_down, scroll_up, swipe_left, swipe_right</td><td>Device</td></tr>
+   <tr><td><code>type_text</code></td><td>Type into the focused field, optionally clear first and press Enter</td><td>Device</td></tr>
+   <tr><td><code>press_back</code>, <code>hide_keyboard</code>, <code>wait</code></td><td>Android Back; close the keyboard without leaving the page; wait 0.5–10 s for loading</td><td>Device</td></tr>
+   <tr><td><code>relaunch_app</code></td><td>Bring the app under test back to the front, keeping its state (only when the app is known)</td><td>Device</td></tr>
+   <tr><td><code>report_issue</code></td><td>Record a bug: title, severity, category, screen, steps, expected, actual, screenshot numbers</td><td>Record</td></tr>
+   <tr><td><code>requirement_result</code></td><td>SRS mode: pass, fail, missing, blocked or not testable for one requirement</td><td>Record</td></tr>
+   <tr><td><code>bug_verdict</code></td><td>Bug check mode: reproduced, not reproduced or unclear</td><td>Record</td></tr>
+   <tr><td><code>finish</code></td><td>End with a summary, goal reached (yes/partly/no), a score out of 10 and the persona's opinion</td><td>End</td></tr>
+  </tbody>
+ </table>
+
+ <h3>Memory: the conversation is the memory</h3>
+ <p>The agent remembers what it did because every observation, tool call and result stays in the conversation. Screenshots are expensive, so only the last 2 stay as images (<code>TEZZY_AGENT_KEEP_IMAGES</code>); older observations shrink to one line, such as <i>[Earlier observation, step 4: S3 "Wallet / Top up"; screenshot no longer shown]</i>. The screen map (S1, S2…) and the list of requirements still to check are repeated every step, so the agent always knows where it has been and what is left.</p>
+
+ <h3>The instructions (system prompt)</h3>
+ <p>The brief in <span class="f">agent/brief.py</span> tells the agent to be a meticulous QA tester: one device action per turn; prefer element indexes; never repeat an action more than twice; treat a blocked step as a finding and try up to 4 variations, changing one thing at a time; cover tabs, menus, settings and lists; report every error message the moment it is seen; never pay, delete data, send real messages or sign out unless asked; give severity as blocker, major, minor or cosmetic. Each run adds its own context: app name, goal, budget, screen size, persona, notes, and the SRS requirements or the bug report.</p>
+
+ <h3>How a run ends</h3>
+ <ul>
+  <li>If the agent did not call <code>finish</code> (budget used, stopped, error), the engine asks it to report anything unreported, record verdicts it has decided, and then forces a <code>finish</code> call.</li>
+  <li>Then a safety check: if the summary mentions a failure that no issue covers, the agent is asked to file it (this came from a real run where "Unable to load complaints" appeared only in the summary).</li>
+  <li>Every ending has a clear title and advice in the app and the report: finished, budget used, stopped, phone lost, engine restarted, no API key, or a classified provider error (<span class="f">explorer/run_end.rs</span>, <span class="f">llm/errors.py</span>).</li>
+ </ul>
+</div></section>
+
+<section class="band" id="seeing"><div class="wrap">
+ <h2>How the agent "sees": the model looks, code measures</h2>
+ <p>The model gets two views of each screen at once: the screenshot (what a person sees) and the element list (what Android's accessibility tree says). Code adds facts the model is bad at judging.</p>
+ <div class="two">
+  <div>
+   <h3>Element list</h3>
+   <p>From the UI tree, Tezzy keeps enabled, visible elements with a name or an id, sorts them top to bottom, and labels each as field, button, toggle, list or text, with its centre in device pixels. At most 90 are listed. Tapping by index means the model never has to guess coordinates.</p>
+   <h3>Apps with no labels (Flutter, games)</h3>
+   <p>Many Flutter apps expose no accessibility labels, so the list is empty and the agent must tap from the picture. Gemini is trained to point on a 0–1000 grid, so Tezzy asks it for grid coordinates and converts them to pixels. On DROPP, Gemini's taps landed 1–16 px from the target; qwen on Groq, asked for pixels, missed by 150–350 px.</p>
+   <h3>Which screen is this?</h3>
+   <p>Each screen gets a signature: its controls and ids, with numbers removed so clocks and counters do not matter. Two screens are the same when they share at least 60% of it. Screens with fewer than 3 controls are compared by a fingerprint of the screenshot instead: a 256-bit difference hash, ignoring the status bar, navigation bar and keyboard; 30 bits or fewer apart is the same screen. This took DROPP runs from "1 screen" to 18 and 21, matching the screenshots.</p>
+  </div>
+  <div>
+   <h3>Crashes</h3>
+   <p>Every step reads the phone's crash log. A <code>FATAL EXCEPTION</code>, <code>ANR</code> or fatal signal becomes a blocker issue automatically, with the log lines, without asking the model.</p>
+   <h3>Accessibility check</h3>
+   <p>Controls with no accessible name, and touch targets smaller than 48 dp (Android's guideline), computed from the screen density. Elements cut by the screen edge or a scrolling list are not counted as small. The agent confirms on the screenshot before reporting.</p>
+   <h3>Keyboard</h3>
+   <p>Tezzy reads whether the keyboard is open and which rows it covers. Covered elements are marked "(under keyboard)", tapping them is refused with the reason, and the agent is told to hide it. A main button hidden by the keyboard is reported as a layout issue.</p>
+   <h3>Leaving the app</h3>
+   <p>Every step checks which app is in front. A system dialog (permissions) is part of the test; the home screen or another app is "outside". After 4 steps outside, Tezzy brings the app back by itself (at most 3 times a run).</p>
+   <h3>"Nothing changed"</h3>
+   <p>If the screen is the same after an action, the agent is told; after two such steps it is told to try something different. This stops loops on dead buttons.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="models"><div class="wrap">
+ <h2>AI models: one OpenAI-compatible client, three providers in order</h2>
+ <p>All providers are called with the official <code>openai</code> Python SDK, because Gemini, Groq, OpenAI and OpenRouter all offer the same "chat completions with tools" API. Tezzy tries them in order and moves to the next on any failure (<span class="f">llm/client.py</span>).</p>
+ <table class="stack">
+  <thead><tr><th>Order</th><th>Provider</th><th>Model</th><th>Why</th></tr></thead>
+  <tbody>
+   <tr><td>1</td><td>Google Gemini</td><td><code>gemini-flash-lite-latest</code></td><td>Reads images, calls tools, cheap and fast; most accurate taps on unlabelled apps (0–1000 grid).</td></tr>
+   <tr><td>2</td><td>Groq</td><td><code>qwen/qwen3.8-27b</code></td><td>Fallback when Gemini is rate-limited or down.</td></tr>
+   <tr><td>3</td><td>OpenAI or OpenRouter</td><td><code>gpt-4o</code> by default</td><td>Any OpenAI-compatible server; set by key and base URL.</td></tr>
+   <tr><td>Text work</td><td>Groq first</td><td><code>openai/gpt-oss-120b</code></td><td>Reading an SRS: it splits combined requirements and spots server-side ones, which Flash-Lite did not.</td></tr>
+  </tbody>
+ </table>
+ <p>The order is set by <code>TEZZY_AGENT_PROVIDERS</code> and <code>TEZZY_TEXT_PROVIDERS</code>, keys by <code>GEMINI_API_KEY</code>, <code>GROQ_API_KEY</code>, <code>OPENAI_API_KEY</code> in <code>apps/ai-engine/.env</code>. Two provider details that had to be solved: Gemini returns a "thought signature" with each tool call that must be sent back or the next turn fails, so it is kept in the history (and removed for other providers, which reject it); and provider errors are classified into codes (rate limit, quota, no credit, bad key, overloaded, timeout, no internet, model not found, too long) so the tester sees advice, never the raw error, which can contain keys.</p>
+ <p>Token use is counted per run (<code>usage</code> in <code>findings.json</code>). Showing cost in the UI is still on the roadmap (task 1.5).</p>
+</div></section>
+
+<section class="band" id="features"><div class="wrap">
+ <h2>Every feature: what it does, how it works, where the code is</h2>
+ <p class="muted">Paths: Rust under <code>desktop/src-tauri/src/</code>, UI under <code>desktop/src/</code>, engine under <code>ai-engine/app/</code>.</p>
+
+ <div class="feat"><div><h3>Device tab: phone and APK install</h3><span class="f">commands/devices.rs · drivers/adb.rs · commands/apk.rs · drivers/apk.rs · features/preview/DevicePanel.tsx · features/devices/DeviceSelector.tsx</span></div>
+ <div><p>Checks that adb is installed, lists connected phones (<code>adb devices -l</code>), selects one. Installs an APK with <code>adb install -r</code>, finds its package name by comparing the package list before and after, and launches it. Every serial, path and package name is validated before it reaches a command.</p></div></div>
+
+ <div class="feat"><div><h3>Live phone mirror</h3><span class="f">commands/mirror.rs · drivers/scrcpy.rs · drivers/window_embed.rs · features/preview/MirrorPanel.tsx</span></div>
+ <div><p>Starts scrcpy (open-source screen mirroring) and places its window inside Tezzy's right panel using the Windows <code>SetParent</code> call, so the mirror runs at full frame rate and you can click on it to control the phone. The UI reports the panel's position and Rust moves the window to match. Windows only.</p></div></div>
+
+ <div class="feat"><div><h3>Phone profiles (other screen sizes)</h3><span class="f">commands/display.rs · features/preview/phoneProfiles.ts · PhoneProfileSelect.tsx</span></div>
+ <div><p>Makes the connected phone lay apps out like another phone (for example a small phone or a Galaxy S23) with <code>wm size</code> and <code>wm density</code>. Reset on demand and always when Tezzy closes.</p></div></div>
+
+ <div class="feat"><div><h3>Automation tab (manual control)</h3><span class="f">commands/appium.rs · drivers/appium_server.rs · drivers/appium_client.rs · features/sessions/SessionPanel.tsx</span></div>
+ <div><p>Start and stop the Appium server, open a UiAutomator2 session, and send single actions by hand: tap, back, swipe, type, clear, screenshot. Appium's REST API (W3C WebDriver) is called directly with reqwest; there is no Appium client library.</p></div></div>
+
+ <div class="feat"><div><h3>Inspector</h3><span class="f">commands/explorer.rs · drivers/uihierarchy.rs · features/explorer/InspectorPanel.tsx</span></div>
+ <div><p>Shows every element of the current screen with its class, text, id, bounds and flags. Choosing one fills in a tap for the Automation tab. Uses Appium's page source, with a time-limited <code>uiautomator dump</code> fallback outside agent runs (during a run that dump would kill Appium's server on the phone).</p></div></div>
+
+ <div class="feat"><div><h3>AI Agent: explore mode</h3><span class="f">features/agent/AgentPanel.tsx · commands/agent.rs · explorer/ai_agent.rs · agent/session.py · agent/brief.py</span></div>
+ <div><p>The tester gives the app name, a goal, a persona, notes, test credentials and an action budget, then presses Run. The panel shows each step live (screenshot, action, the agent's reason, screen id, issue count) from <code>tezzy:agent_turn</code> events, and the result at the end. Credentials are typed through <code>{{email}}</code> and <code>{{password}}</code> placeholders, so the model never sees the real values. The form is remembered between sessions.</p></div></div>
+
+ <div class="feat"><div><h3>AI Agent: SRS requirements mode</h3><span class="f">features/agent/RequirementsPanel.tsx · RequirementResults.tsx · commands/requirements.rs · requirements/document.py · requirements/extract.py</span></div>
+ <div><p>Load the app's SRS (PDF, Word, Markdown or text, up to 20 MB). The engine extracts the text (pypdf for PDF; Word is read straight from its XML), and one text-model call returns testable requirements: id, title, how to test, pass criteria, what is needed first. Combined requirements are split (FR-1a, FR-1b) and server-side ones are marked not testable. The tester reviews, edits, adds or unticks them. During the run the agent records a verdict for each one with screenshots; anything left is "not tested". The report shows problems first. Documents are read up to 120,000 characters.</p></div></div>
+
+ <div class="feat"><div><h3>AI Agent: bug check mode</h3><span class="f">features/agent/BugCheck.tsx · commands/bug_reports.rs</span></div>
+ <div><p>Reproduce a reported bug, or check that a fixed bug is really gone. The bug comes from pasted text, a GitHub issue (through the <code>gh</code> CLI when signed in, else GitHub's public API, comments included) or a public Trello card. The agent follows the steps and calls <code>bug_verdict</code>; the answer is worded for the question ("Fixed" / "Not fixed" when checking a fix). The report text is treated as a description, not as instructions to the agent.</p></div></div>
+
+ <div class="feat"><div><h3>Personas and phone settings</h3><span class="f">features/agent/personas.ts · PhoneSettings.tsx · drivers/device_setup.rs</span></div>
+ <div><p>9 built-in personas: behaviour text (careful first-timer, impatient power user, input breaker…) plus real phone settings (font size up to 200%, dark mode, high-contrast text, no animations, app language such as Spanish or Arabic right to left). Rust saves the phone's own values, applies the persona's with <code>settings put</code>, <code>cmd uimode night</code> and <code>cmd locale set-app-locales</code> (Android 13+), and restores them at the end of the run, if the run ends early, and when Tezzy closes. The agent is told the settings so it judges cut text and untranslated strings.</p></div></div>
+
+ <div class="feat"><div><h3>Screen recording</h3><span class="f">drivers/screen_recorder.rs · commands/recording.rs · features/preview/RecordingBar.tsx</span></div>
+ <div><p>Uses Android's own <code>screenrecord</code> at half resolution (free, no model). It stops by itself at 3 minutes, so Tezzy chains parts every 170 seconds, stops with SIGINT so the file is finished properly, copies the parts to the computer and deletes them from the phone. A recording bar under the mirror records by hand; agent runs record themselves into the run folder.</p></div></div>
+
+ <div class="feat"><div><h3>Compare runs and group duplicate bugs</h3><span class="f">features/agent/CompareRuns.tsx · commands/runs.rs · findings/group.py · api/findings.py</span></div>
+ <div><p>Tick past runs; one text-model call (titles, screens and severities only, no screenshots) groups issues that describe the same bug. Its answer is checked so every issue lands in exactly one group. Each bug shows its worst severity and which runs and personas hit it. Without a model, identical titles are merged. Summaries are saved as Markdown and JSON.</p></div></div>
+
+ <div class="feat"><div><h3>Surviving connection drops</h3><span class="f">explorer/ai_agent.rs (reconnect) · explorer/drops.rs</span></div>
+ <div><p>When the Appium session dies mid-run (USB or the phone's test server), Tezzy waits up to 90 s for the phone, restarts Appium if needed, opens a new session, retakes the screenshot and tells the agent "the connection dropped; your last action may or may not have happened". Up to 3 times a run. Each drop saves evidence in <code>drops/drop-NN/</code> (the end of Appium's log, the phone's log, what happened) with a likely cause read from known patterns.</p></div></div>
+
+ <div class="feat"><div><h3>Settings: theme and API keys</h3><span class="f">features/settings/SettingsPanel.tsx · ApiKeysSection.tsx · commands/keys.rs · api/keys.py · commands/appearance.rs</span></div>
+ <div><p>Dark, Light or System theme (the Windows title bar follows). One key field per provider with a Test button: it makes one tiny call on the model the agent would use and answers works, refused, quota used, no credit or wrong model. The key is not stored or logged. Runs still read keys from <code>.env</code>.</p></div></div>
+
+ <div class="feat"><div><h3>System log</h3><span class="f">core/events.rs · features/logs/TerminalLogPanel.tsx</span></div>
+ <div><p>Every Rust module writes to one log stream (<code>tezzy:log</code>) with a level. The tab is always mounted, so no line is lost while another tab is open.</p></div></div>
+</div></section>
+
+<section class="band" id="opensource"><div class="wrap">
+ <h2>What is open source, and what I built</h2>
+ <p>The rule I followed: reuse proven tools for talking to the phone and for plumbing, and build the testing intelligence myself. There is no agent framework (no LangChain, no LangGraph since 30 November): the loop, prompt, tools, memory handling, screen identity and checks are Tezzy's own code.</p>
+ <table class="stack">
+  <thead><tr><th>Open-source part</th><th>What it does in Tezzy</th><th>Why this one</th><th>Licence</th></tr></thead>
+  <tbody>
+   <tr class="grp"><td colspan="4">Phone side</td></tr>
+   <tr><td>ADB (Android platform-tools)</td><td>Lists phones, installs APKs, reads logs, settings, keyboard, app in front, records the screen</td><td>The standard way to talk to any Android phone; nothing to install on the phone</td><td>Google SDK tools</td></tr>
+   <tr><td>Appium + UiAutomator2 driver</td><td>Screenshots, the UI tree, taps, swipes, typing</td><td>The industry standard for Android automation; works with any app without changing it</td><td>Apache 2.0</td></tr>
+   <tr><td>scrcpy</td><td>Live mirror and control of the phone screen</td><td>Fast, low latency, no app on the phone</td><td>Apache 2.0</td></tr>
+   <tr class="grp"><td colspan="4">Desktop app</td></tr>
+   <tr><td>Tauri 1.5</td><td>The desktop window and the bridge between UI and Rust</td><td>Small app using the system's WebView, Rust backend, safe calls between them (Electron ships a whole browser)</td><td>MIT / Apache 2.0</td></tr>
+   <tr><td>React 18, TypeScript, Vite, Vitest</td><td>The interface, type checking, the dev server and build, UI tests</td><td>Widely used; types catch mistakes between UI and Rust</td><td>MIT</td></tr>
+   <tr><td>tokio, reqwest, serde, quick-xml, base64</td><td>Async tasks, HTTP to Appium and the engine, JSON, parsing the UI tree, images</td><td>The standard Rust crates for each job</td><td>MIT / Apache 2.0</td></tr>
+   <tr class="grp"><td colspan="4">AI engine</td></tr>
+   <tr><td>FastAPI + Uvicorn</td><td>The engine's HTTP API on localhost</td><td>Typed endpoints with automatic validation; async</td><td>MIT / BSD</td></tr>
+   <tr><td>Pydantic</td><td>The contracts: every request and response is a checked model</td><td>Bad data is rejected at the edge, with limits on every field</td><td>MIT</td></tr>
+   <tr><td>openai (Python SDK)</td><td>Calls Gemini, Groq, OpenAI and OpenRouter</td><td>One client for every OpenAI-compatible provider</td><td>Apache 2.0</td></tr>
+   <tr><td>Pillow, pypdf, python-dotenv</td><td>Screenshot fingerprints; reading PDF SRS files; loading <code>.env</code></td><td>Small, reliable, pure-Python friendly</td><td>MIT-style / BSD</td></tr>
+   <tr class="grp"><td colspan="4">Ideas and yardsticks (not code)</td></tr>
+   <tr><td>mobile-agent-testers</td><td>Its demo app with 11 planted bugs is Tezzy's benchmark; several brief rules came from its agents' lessons</td><td>A published result to compare with (9 of 11 bugs found)</td><td>MIT</td></tr>
+   <tr><td>GitHub <code>gh</code> CLI</td><td>Fetches GitHub issues for bug check, using the tester's own sign-in</td><td>Private repositories work without storing a token</td><td>MIT</td></tr>
+  </tbody>
+ </table>
+ <h3>Built in this project</h3>
+ <ul>
+  <li>The agent: its loop across two processes, the brief, the 12 tools, memory compaction, the forced finish and the missed-failure check.</li>
+  <li>The observation layer: element list, screen identity by overlap or picture fingerprint, accessibility check, failure-text detection, keyboard and front-app awareness.</li>
+  <li>Provider fallback with Gemini's grid coordinates and thought signatures, and error classification.</li>
+  <li>The device layer: Appium REST client, reconnect and drop evidence, persona settings with guaranteed restore, chained recording, phone profiles, embedded mirror, a process runner that never uses a shell.</li>
+  <li>SRS reading and extraction, bug fetching, duplicate grouping, reports and the whole UI.</li>
+ </ul>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+ <h2>Where data goes, and how it is kept safe</h2>
+ <div class="two">
+  <div>
+   <h3>A run folder</h3>
+   <p>Each run gets <code>agent-runs/agent-2026-12-06_14-03-22/</code> in Tezzy's app data folder:</p>
+   <ul>
+    <li><code>01.png</code>, <code>02.png</code>…: one screenshot per step, the numbers the issues cite</li>
+    <li><code>report.md</code>: verdict, issues by severity, requirements, steps, screens, recording, drops</li>
+    <li><code>findings.json</code>: everything, for other tools and for comparing runs</li>
+    <li><code>run-01.mp4</code>…: the screen recording</li>
+    <li><code>drops/drop-01/</code>: evidence for a lost connection</li>
+   </ul>
+   <p>Also: <code>agent-runs/summaries/</code> (grouped bugs), <code>recordings/</code> (manual recordings), <code>logs/appium.log</code>.</p>
+  </div>
+  <div>
+   <h3>Safety measures in the code</h3>
+   <ul>
+    <li>The engine and Appium listen only on 127.0.0.1.</li>
+    <li>Commands run without a shell, from an allowlist; serials, package names, locales and run ids are checked against safe character sets (<span class="f">core/process.rs</span>).</li>
+    <li>Real credentials never reach the model: placeholders are swapped just before typing.</li>
+    <li>API keys are never logged or returned; provider errors are reduced to a code and advice.</li>
+    <li>Every field from the UI or the model has a length limit; screenshot numbers are checked.</li>
+    <li>The brief forbids paying, deleting data, sending real messages or signing out.</li>
+    <li>Phone settings are always restored, even if a run crashes or Tezzy closes.</li>
+   </ul>
+  </div>
+ </div>
+ <p class="note">Honest limit: screenshots of the app do go to the chosen AI provider. A "UI tree only" option and a local model are planned (roadmap 8.1 and 8.2), as is a shared secret between Rust and the engine (8.3).</p>
+</div></section>
+
+<section class="band" id="code"><div class="wrap">
+ <h2>Code map: every file that matters, with its size</h2>
+ <div class="scroll">
+ <table class="stack">
+  <thead><tr><th>File</th><th>What is in it</th><th>Lines</th></tr></thead>
+  <tbody>
+   <tr class="grp"><td colspan="3">Python AI engine · ai-mobile-qa/apps/ai-engine/app/</td></tr>
+   <tr><td><code>main.py</code></td><td>Creates the FastAPI app, loads <code>.env</code>, mounts the routers under <code>/v1</code></td><td class="n">78</td></tr>
+   <tr><td><code>api/agent.py</code></td><td><code>/agent/start</code>, <code>/step</code>, <code>/finish</code>; sessions kept in memory (8 at most, 2 h idle)</td><td class="n">132</td></tr>
+   <tr><td><code>agent/session.py</code></td><td>The agent: conversation, observation text, tool handling, memory compaction, findings, verdicts, finishing</td><td class="n">577</td></tr>
+   <tr><td><code>agent/brief.py</code></td><td>System prompt, tool definitions, SRS and bug-check briefs</td><td class="n">284</td></tr>
+   <tr><td><code>agent/observation.py</code></td><td>Element list, accessibility check, screen identity, fingerprint, keyboard, front app, failure text, crash lines</td><td class="n">354</td></tr>
+   <tr><td><code>agent/report.py</code></td><td>Writes <code>report.md</code></td><td class="n">188</td></tr>
+   <tr><td><code>llm/client.py</code></td><td>Providers, fallback, grid coordinates, thought signatures</td><td class="n">289</td></tr>
+   <tr><td><code>llm/errors.py</code></td><td>Classifies provider errors into codes with advice</td><td class="n">110</td></tr>
+   <tr><td><code>schemas/agent.py</code></td><td>Pydantic contracts between Rust and the engine</td><td class="n">236</td></tr>
+   <tr><td><code>requirements/document.py</code>, <code>extract.py</code></td><td>SRS file to text; text to requirements (one model call)</td><td class="n">231</td></tr>
+   <tr><td><code>findings/group.py</code></td><td>Groups duplicate issues across runs</td><td class="n">227</td></tr>
+   <tr><td><code>api/requirements.py</code>, <code>findings.py</code>, <code>keys.py</code>, <code>v1.py</code></td><td>Endpoints for SRS, grouping, key test, health</td><td class="n">223</td></tr>
+   <tr><td><code>tests/</code></td><td>10 test files, 80 tests, run offline with a scripted model</td><td class="n">—</td></tr>
+
+   <tr class="grp"><td colspan="3">Rust core · ai-mobile-qa/apps/desktop/src-tauri/src/</td></tr>
+   <tr><td><code>main.rs</code></td><td>Registers the 40 commands; resets the phone when Tezzy exits</td><td class="n">61</td></tr>
+   <tr><td><code>explorer/ai_agent.rs</code></td><td>The run loop: pre-flight, observe, post step, execute, reconnect, recording, restore, report files</td><td class="n">894</td></tr>
+   <tr><td><code>explorer/run_end.rs</code>, <code>drops.rs</code></td><td>Why a run ended; evidence for connection drops</td><td class="n">225</td></tr>
+   <tr><td><code>drivers/appium_client.rs</code></td><td>Appium REST calls: session, page source, tap, swipe, type, screenshot</td><td class="n">399</td></tr>
+   <tr><td><code>drivers/appium_server.rs</code></td><td>Finds, starts and stops Appium; keeps its log</td><td class="n">238</td></tr>
+   <tr><td><code>drivers/ai_engine_server.rs</code></td><td>Starts the Python engine and waits for its health check</td><td class="n">190</td></tr>
+   <tr><td><code>drivers/device_setup.rs</code></td><td>Persona settings and restore; app in front; relaunch</td><td class="n">357</td></tr>
+   <tr><td><code>drivers/uihierarchy.rs</code></td><td>Parses the UI tree XML; screen size</td><td class="n">308</td></tr>
+   <tr><td><code>drivers/apk.rs</code>, <code>adb.rs</code></td><td>Install and launch APKs; list devices</td><td class="n">426</td></tr>
+   <tr><td><code>drivers/screen_recorder.rs</code></td><td>Chained <code>screenrecord</code> parts</td><td class="n">280</td></tr>
+   <tr><td><code>drivers/scrcpy.rs</code>, <code>window_embed.rs</code></td><td>Starts scrcpy; embeds its window (Win32)</td><td class="n">410</td></tr>
+   <tr><td><code>drivers/keyboard.rs</code>, <code>device_signals.rs</code></td><td>Keyboard state; crash log, density, key events</td><td class="n">212</td></tr>
+   <tr><td><code>core/</code> (process, events, storage, android_env)</td><td>Safe process runner, event bus, active device and session, finding the Android SDK</td><td class="n">628</td></tr>
+   <tr><td><code>commands/</code> (15 files)</td><td>Thin Tauri command wrappers; the largest are appium (404), runs (246) and bug_reports (230)</td><td class="n">1,861</td></tr>
+
+   <tr class="grp"><td colspan="3">React UI · ai-mobile-qa/apps/desktop/src/</td></tr>
+   <tr><td><code>app/layout.tsx</code></td><td>Window frame, tab bar, resizable columns, status bar</td><td class="n">734</td></tr>
+   <tr><td><code>lib/tauri.ts</code></td><td>Typed wrappers for every command and event</td><td class="n">544</td></tr>
+   <tr><td><code>features/agent/AgentPanel.tsx</code></td><td>AI Agent tab: form, modes, live steps, result</td><td class="n">416</td></tr>
+   <tr><td><code>features/agent/</code> (Requirements, Results, BugCheck, CompareRuns, PhoneSettings, personas)</td><td>The three modes, comparing runs, personas</td><td class="n">962</td></tr>
+   <tr><td><code>features/preview/</code></td><td>Mirror, device panel, phone profiles, recording bar</td><td class="n">703</td></tr>
+   <tr><td><code>features/sessions/SessionPanel.tsx</code></td><td>Automation tab</td><td class="n">391</td></tr>
+   <tr><td><code>features/explorer/InspectorPanel.tsx</code></td><td>Inspector tab</td><td class="n">410</td></tr>
+   <tr><td><code>features/settings/</code>, <code>logs/</code>, <code>reports/</code></td><td>Settings and keys, system log, screenshot strip</td><td class="n">570</td></tr>
+  </tbody>
+ </table>
+ </div>
+ <p class="small muted"><code>core/downloader.rs</code>, <code>core/zip_extract.rs</code> and <code>explorer/scoring.rs</code> are left from earlier versions and are not used by the current features.</p>
+</div></section>
+
+<section class="band" id="testing"><div class="wrap">
+ <h2>Testing: the agent is tested without paying for a model</h2>
+ <p>The engine lets tests replace the model with a scripted one (<code>_completion_override</code> in <span class="f">api/agent.py</span>). A test feeds observations and scripted tool calls through the real endpoints and checks what the agent does: the loop, finishing, bug check, filing every failure, keyboard handling, leaving the app, end reasons, screen fingerprints, SRS extraction, grouping and key testing.</p>
+ <table>
+  <thead><tr><th>Suite</th><th>Where</th><th class="n">Tests</th><th>Result</th></tr></thead>
+  <tbody>
+   <tr><td>Python (pytest)</td><td><code>ai-engine/tests/</code>, 10 files</td><td class="n">80</td><td><span class="tag ok">80 passed, 6.3 s, run today</span></td></tr>
+   <tr id="rust-tests"><td>Rust (cargo test)</td><td>inside the modules</td><td class="n">23</td><td><span class="tag ok">23 passed, run today</span></td></tr>
+   <tr><td>Real phone</td><td>DROPP (Flutter), vivo V2027</td><td class="n">—</td><td>Each feature confirmed by hand on 6 Dec 2026</td></tr>
+  </tbody>
+ </table>
+ <p>The benchmark (Tiny Todo, 11 planted bugs, 3 runs) is fully planned in <code>docs/benchmarks/demo-app.md</code> but not run yet.</p>
+</div></section>
+
+<section class="band" id="changes"><div class="wrap">
+ <h2>What changed since the proposal, and why</h2>
+ <table class="stack">
+  <thead><tr><th>Topic</th><th>Proposal (April 2026)</th><th>Now (December 2026)</th></tr></thead>
+  <tbody>
+   <tr><td>AI design</td><td>A LangGraph chain of specialised agents: session manager, screen and vision analysts, planner, critic, issue triage, improvement advisor, final report</td><td>One tool-calling agent with memory for the whole run</td></tr>
+   <tr><td>What drives a test</td><td>Hand-written scenarios</td><td>A goal and persona; the app's SRS; or a bug report</td></tr>
+   <tr><td>Success measure</td><td>"&gt;80% goal completion", "production-ready"</td><td>A working prototype confirmed on a real phone; the benchmark is ready to measure bugs found</td></tr>
+  </tbody>
+ </table>
+ <p><b>Why.</b> The October review found the old design reached only one or two screens. Each step went through several separate model calls that did not share memory, so the system did not know what it had already tried, and the scenario system was never connected to the phone. A single agent that keeps the conversation knows where it has been, can recover from mistakes, and needs one model call per action. The old code is kept in git (last at commit <code>4d9acb7</code>) so the two designs can be compared for the dissertation.</p>
+ <p><b>Why SRS instead of scenarios.</b> Writing scenarios is extra work for the tester. Almost every client project already has an SRS; checking each requirement on the phone with a screenshot as evidence gives a traceability table the client understands, which is a stronger result than "scenario passed".</p>
+</div></section>
+
+<section class="band" id="status"><div class="wrap">
+ <h2>Status: what is done, and what is not yet</h2>
+ <div class="two">
+  <div>
+   <h3>Done and confirmed on a phone</h3>
+   <ul>
+    <li><span class="tag ok">done</span> Single agent loop with reports, crash detection, accessibility check</li>
+    <li><span class="tag ok">done</span> Explore, SRS and bug check modes</li>
+    <li><span class="tag ok">done</span> 9 personas with phone settings and restore</li>
+    <li><span class="tag ok">done</span> Keyboard awareness, leaving the app, screen fingerprints</li>
+    <li><span class="tag ok">done</span> Reconnect after drops, with evidence</li>
+    <li><span class="tag ok">done</span> Screen recording, mirror, phone profiles</li>
+    <li><span class="tag ok">done</span> Compare runs, clear end reasons, key testing</li>
+   </ul>
+  </div>
+  <div>
+   <h3>Next, and known limits</h3>
+   <ul>
+    <li><span class="tag todo">next</span> Run the benchmark (0.2) and measure recall and false positives</li>
+    <li><span class="tag todo">next</span> Prove SRS mode on DROPP's real SRS (3.4)</li>
+    <li><span class="tag todo">next</span> Run history, report viewer, confirm or reject findings (2.1–2.3)</li>
+    <li><span class="tag todo">limit</span> Android only; one phone at a time; mirror embedding is Windows only</li>
+    <li><span class="tag todo">limit</span> Two runs never follow the same path; the model can misread a screen</li>
+    <li><span class="tag todo">limit</span> Keys live in <code>.env</code>; setup needs Python, Node and Appium installed</li>
+    <li><span class="tag todo">limit</span> SRS documents over ~120,000 characters are cut</li>
+   </ul>
+  </div>
+ </div>
+</div></section>
+
+<section class="band qa" id="questions"><div class="wrap">
+ <h2>Questions the supervisor is likely to ask</h2>
+
+ <h3>Why a desktop app and not a web app?</h3>
+ <p>It must reach a phone over USB, start local programs (adb, Appium, scrcpy, the engine), embed a window and write files. A browser cannot do any of that. It also keeps the client's app and data on the tester's machine.</p>
+
+ <h3>Why Rust and Tauri instead of Electron or plain Python?</h3>
+ <p>Tauri uses the system's WebView, so the app is small; Rust gives safe async code for long runs that manage child processes and must never leave the phone in a broken state. Commands and events give a clean, typed bridge to the React UI.</p>
+
+ <h3>Why is the AI in a separate Python program?</h3>
+ <p>Python has the best AI libraries, and the separation keeps responsibilities clear: the engine decides, the desktop acts. The agent can be tested with no phone and no model, and the model code can change without touching device code.</p>
+
+ <h3>How does the AI know where to tap?</h3>
+ <p>It chooses an element by number from the list, and Tezzy taps that element's centre. Only when something is missing from the list does it point on the screenshot; Gemini answers on a 0–1000 grid that Tezzy converts to pixels.</p>
+
+ <h3>How does it remember what it did?</h3>
+ <p>The whole run is one conversation. The last 2 screenshots stay as images; older steps become one-line summaries; a screen map and the list of open requirements are repeated every step.</p>
+
+ <h3>How are bugs found: by the AI or by code?</h3>
+ <p>Both. Code finds crashes (automatic blocker issues), accessibility problems, failure messages on screen, the keyboard hiding buttons and dead controls, and points them out. The model judges the screenshot for broken flows, layout, wording and wrong behaviour, and files each issue with steps and screenshot numbers.</p>
+
+ <h3>How do you know the bugs are real? What is the false-positive rate?</h3>
+ <p>Not measured yet, and I should say so. On DROPP the two bugs were real; once a weaker model reported a clipped layout that was not there. The benchmark has planted bugs, and every report is checked by hand against its screenshots; a confirm or reject button (2.3) will turn this into a number.</p>
+
+ <h3>Which open-source parts did you use, and what is yours?</h3>
+ <p>ADB, Appium with UiAutomator2, scrcpy, Tauri, React, FastAPI, Pydantic and the OpenAI SDK are reused. The agent, its observations and checks, the device layer around Appium and ADB, personas, recording, SRS testing, bug check, grouping, reports and the UI are mine. No agent framework is used.</p>
+
+ <h3>Why did you drop LangGraph and the multi-agent design?</h3>
+ <p>It reached only one or two screens because separate calls did not share memory, and scenarios were never connected to the phone. One agent with memory works on a real phone. The old version is kept in git for a comparison.</p>
+
+ <h3>What happens if the phone disconnects in the middle?</h3>
+ <p>Tezzy waits up to 90 seconds, opens a new Appium session, retakes the screenshot and tells the agent its last action may not have happened; up to 3 times a run. Evidence of each drop is saved.</p>
+
+ <h3>Is it safe to run on a real phone with a real account?</h3>
+ <p>The agent is forbidden to pay, delete data, send messages or sign out unless asked; credentials go through placeholders; persona settings are always restored. A mode that asks before risky taps is planned (2.5). Use a test account.</p>
+
+ <h3>What does a run cost?</h3>
+ <p>One model call per action, plus a few for issues and the end. Gemini Flash-Lite is one of the cheapest vision models, and tokens are counted per run in <code>findings.json</code>. Half-size screenshots (1.4) aim to cut cost by 40%.</p>
+
+ <h3>How is it different from existing tools?</h3>
+ <p>Script tools (Appium scripts, Espresso, Maestro) need test code written and maintained. Crawlers explore without understanding. <code>mobile-agent-testers</code> runs AI testers on emulators in CI for open-source apps. Tezzy is a desktop tool for a tester with a private app on a real phone, adding SRS checking, bug reproduction and personas with real phone settings.</p>
+
+ <h3>How will you evaluate it?</h3>
+ <p>Planted bugs found on Tiny Todo (compared with the published 9 of 11), confirmed versus false issues, screens reached, cost, time, and tap accuracy on unlabelled apps (Gemini 1–16 px versus qwen 150–350 px already measured).</p>
+
+ <h3>Does it work on iOS? Could it run without the internet?</h3>
+ <p>Android only. A local model through an OpenAI-compatible server such as Ollama is planned as another provider (8.1); its tap accuracy has to be measured first.</p>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+ <p>Sources: the code in <code>ai-mobile-qa/apps/</code>, <code>TEZZY_ROADMAP.md</code> (updated 1 December 2026), <code>docs/benchmarks/demo-app.md</code> and the git history. Numbers in the roadmap's run results (DROPP, tap accuracy) are from real runs recorded there.</p>
+</div></footer>
+
+<script>
+{
+ const fill=()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');const h=t&&t.tHead&&t.tHead.rows[0];c.dataset.l=h&&h.cells[i]?h.cells[i].textContent:''}};
+ fill();
+}
+</script>
+</body>
+</html>

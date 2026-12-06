@@ -45,8 +45,8 @@ Nothing else matters until the new loop works on a real phone.
   - This is the fixed yardstick for every later change.
   - *Done when:* `docs/benchmarks/demo-app.md` holds a table of bug × run, found or not, plus cost and time.
 - [x] **0.3 Fix or retire the 41 failing Python tests** — they tested the old scenario pipeline, and were removed with it. `pytest`: 10 passed. *(Done: `fed8fbf`.)*
-- [ ] **0.4 Repo hygiene** (S) — delete the empty root `package-lock.json` and the merged branch `feat/single-agent-loop` (local and on GitHub). Add `pytest` to a `requirements-dev.txt`.
-- [ ] **0.5 Align the documents with reality** (S) —
+- [x] **0.4 Repo hygiene** (S) — delete the empty root `package-lock.json` and the merged branch `feat/single-agent-loop` (local and on GitHub). Add `pytest` to a `requirements-dev.txt`. *Done 6 Dec 2026.*
+- [x] **0.5 Align the documents with reality** (S) — *done 6 Dec 2026:* `TEZZY_CONTEXT.md` and `TEZZY_PROJECT_STATUS.md` rewritten for the single agent; the proposal, `SUPERVISOR_REPORT.md` and `ai-mobile-qa/docs/` kept as dated records with a note at the top saying what is no longer true; empty files deleted. Add the benchmark numbers to the status file once 0.2 is run.
   - `SUPERVISOR_REPORT.md` and `PROJECT_PROPOSAL.md` claim "production-ready" and ">80% success"; `PROJECT_PIVOT_EXPLANATION.md` is empty.
   - `TEZZY_CONTEXT.md`, `TEZZY_PROJECT_STATUS.md` and `ai-mobile-qa/docs/` still describe the Smoke Check tab, the Scenarios tab and the LangGraph chain, which no longer exist.
   - Rewrite them around the single-agent design and the benchmark numbers from 0.2.
@@ -178,8 +178,17 @@ One phone can still test many users.
 - [ ] **10.1 One-command setup** (S) — script that creates `apps/ai-engine/.venv` and installs pinned dependencies.
 - [ ] **10.2 Preflight screen** (S) — checks adb, Appium/Node, Python, packages and at least one API key (Gemini, Groq or OpenAI) before a run.
 - [ ] **10.3 Reliable package detection** (S) — use `aapt2 dump badging` instead of the package-list diff.
-- [ ] **10.4 Clear the 9 `cargo check` warnings** (S) — down from 29 after the removal.
+- [x] **10.4 Clear the 9 `cargo check` warnings** (S) — down from 29 after the removal. *Done 6 Dec 2026:* the unused downloader, ZIP and process-streaming code removed (and the `zip` crate); `cargo check` is clean.
+- [x] **10.7 One button to connect** (S) — Connect Device in the Automation tab starts the Appium server itself (`ensure_appium_running`); the separate Start Server button is gone, Stop Server stays. *Done 6 Dec 2026; not yet tried on the phone.*
 - [ ] **10.5 Flaky USB connection warning** (S) — the phone dropped off adb many times in one session. Show a warning in the UI when the device reconnects often, and document wireless debugging (`adb pair`) as the fix.
+- [ ] **10.6 Bring your own API key** (M) — Tezzy ships with no key; each user enters their own. Keeps AI cost at zero per user, keeps keys out of the app, and screenshots go straight to the user's chosen provider. Today keys live in `apps/ai-engine/.env` and need a restart.
+  - **Done (6 Dec 2026): testing a key.** Settings → *AI provider keys*: one field per provider (Gemini, Groq, OpenAI/OpenRouter with an optional base URL), Show/Hide, and **Test key**. It calls `test_api_key` (Rust) → `POST /v1/keys/test` (engine), which makes one tiny call on the model the agent would use and returns works / refused / quota / no credit / wrong model, with advice. The key is not stored, logged or sent back. Checked live: real Groq and Gemini keys work, made-up keys are refused (`auth`); `tests/test_keys.py`. Runs still read `.env`: the screen says so.
+  - still to do: the provider order (`TEZZY_AGENT_PROVIDERS`) in Settings;
+  - store keys in the Windows Credential Manager (Rust `keyring` crate), not a plain-text file;
+  - pass keys to the Python engine when Tezzy starts it, and restart the engine when a key changes;
+  - the "no API key" error (`NO_API_KEY`) opens Settings instead of pointing at `.env`;
+  - keys never appear in logs or error text (with 8.3); a local model (8.1) needs no key at all;
+  - later, optional "Tezzy credits" for users who don't want to manage a key.
 
 ## Phase 11 — Evaluation (dissertation evidence)
 
@@ -206,9 +215,21 @@ One phone can still test many users.
 - [ ] **12.2 Lifecycle tools** (S–M) — `background_and_return` (Home, wait, reopen), `rotate` (`settings put system user_rotation`, restored after), and `relaunch_app` (shared with 1.1). The agent checks that typed data, the screen and a signed-in state survive each one.
 - [ ] **12.3 Performance on a real device** (M) — per run: cold start time (`am start -W`); per screen: dropped frames (`dumpsys gfxinfo <pkg> reset` before each step) and memory (`dumpsys meminfo`). The report gets a "slow screens" section; thresholds flag the worst.
 - [ ] **12.4 Deterministic layout and contrast checks** (M) — no model, no false positives from misreading:
+  - **Done (6 Dec 2026):** buttons alone on their row and 4–24 dp off the centre of their container; the same button (label, or id) more than 8 dp and 15% bigger or smaller on another screen, once a run, list rows skipped. A "Layout check" block next to the accessibility check (`alignment_notes`, `ButtonSizes` in `observation.py`; `tests/test_layout_checks.py`). Not yet tried on the phone.
   - elements that overlap, run off the screen, or show text ending in "…";
   - text contrast measured from the screenshot pixels inside each text element (WCAG 4.5:1), which catches grey-on-white labels.
   Shown next to the accessibility check; the agent confirms on the screenshot before reporting, as today.
+
+## Phase 13 — Play Store screenshots from a run (paid add-on)
+
+The agent already walks the app and saves a screenshot per step, so framed store screenshots are a small step from there. Idea and layouts from goldie (MIT). Google Play phone screenshots only: no iOS, no preview video. Full plan: [docs/plans/store-screenshots.md](docs/plans/store-screenshots.md).
+
+- [ ] **13.1 Save the screen list** (S) — write `steps.json` in the run folder (step, `screen_id`, `new_screen`, thought, screenshot file), keeping the cleanest shot per screen. Also helps bug reports.
+- [ ] **13.2 Clean status bar** (S) — a `demoStatusBar` persona option: SystemUI demo mode on for the run (9:41, full battery, no notifications), off on restore. Say so when the phone ignores it.
+- [ ] **13.3 Render in the AI engine** (M) — `POST /v1/store/render`: Pillow port of goldie's `classic` and `copy-below` layouts, the Pixel bezel (Apache 2.0, Android SDK) and a few OFL fonts; 1080 × 1920 PNG, no alpha. Fit the screenshot into the bezel, never stretch it.
+- [ ] **13.4 Headlines by the LLM** (S) — a short headline per screen from the screen and the agent's notes, editable; translated or taken from the persona run's language.
+- [ ] **13.5 Store Screenshots panel** (M) — in the run report: pick 2–8 screens, reorder, edit headlines, choose layout and colour, preview, export a zip with one folder per locale.
+- [ ] **13.6 Credits and paywall** (S) — goldie's MIT, the bezel's Apache 2.0 and the fonts' OFL notices in third-party licenses; export is paid, free users get a watermarked preview.
 
 ---
 
@@ -220,4 +241,4 @@ One phone can still test many users.
 4. **Phase 4 and Phase 12** — personas with real device setups, and the real-phone checks; together they are where Tezzy beats an emulator fleet.
 5. **Phase 6** — record and replay (turns findings into lasting value).
 6. **Phase 11** — evaluation, running alongside from Phase 2 onwards.
-7. Phases 5, 7, 8, 9 and 10 as time allows. Do 8.3 and 10.1 early if anyone else will run Tezzy.
+7. Phases 5, 7, 8, 9 and 10 as time allows. **Phase 13** when a paid plan is close: 13.1 and 13.2 can come earlier, since they also help bug reports. Do 8.3, 10.1 and 10.6 early if anyone else will run Tezzy: 10.6 must be done before release.
