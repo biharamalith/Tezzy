@@ -64,6 +64,7 @@ class AgentSession:
 		self.findings: List[AgentFinding] = []
 		self.steps: List[Dict[str, Any]] = []
 		self.screens = obs.ScreenMap()
+		self.button_sizes = obs.ButtonSizes()
 		self.final: Optional[AgentFinal] = None
 		self.usage = {"model_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
 
@@ -292,6 +293,10 @@ class AgentSession:
 		a11y = obs.accessibility_notes(elements, self.cfg.density_dpi, self.cfg.screen_width, self.cfg.screen_height)
 		if a11y:
 			lines.append("\nAccessibility check (confirm on the screenshot):\n- " + "\n- ".join(a11y))
+		layout = obs.alignment_notes(elements, self.cfg.density_dpi, self.cfg.screen_width) + self.button_sizes.check(
+			elements, screen_id, p.step, self.cfg.density_dpi, self.cfg.screen_width, self.cfg.screen_height)
+		if layout:
+			lines.append("\nLayout check (confirm on the screenshot):\n- " + "\n- ".join(layout))
 		new_errors = [t for t in obs.error_texts(elements) if t not in self._error_texts_seen][:3]
 		if new_errors:
 			self._error_texts_seen.update(new_errors)

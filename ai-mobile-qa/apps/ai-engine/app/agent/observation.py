@@ -2,6 +2,8 @@
 
 - A numbered element list (the agent taps by index, so it never guesses pixels).
 - A deterministic accessibility check: controls with no name, touch targets under 48 dp.
+- Deterministic layout checks: buttons a few dp off centre, and the same button drawn
+  at different sizes on different screens.
 - Screen identity: two observations are the same screen when they share at least
   60% of their element signatures. Exact hashes break on clocks, counters and
   loading lists; overlap does not. Screens with too few labels to compare (Flutter,
@@ -143,6 +145,94 @@ def accessibility_notes(elements: List[Element], density_dpi: int, screen_w: int
 	if small:
 		notes.append(f"{len(small)} touch target(s) under {MIN_TARGET_DP}dp: " + ", ".join(small[:8]))
 	return notes
+
+
+OFF_CENTRE_MIN_DP = 4  # closer than this to the centre: centred
+OFF_CENTRE_MAX_DP = 24  # further than this: placed to one side on purpose, not a slip
+SIZE_DIFF_DP = 8  # the same button may differ by this much between screens...
+SIZE_DIFF_RATIO = 0.15  # ...or by this share of its size
+
+
+def _dp_scale(density_dpi: int) -> float:
+	return 160.0 / max(density_dpi, 80)
+
+
+def _overlaps_rows(a: Element, b: Element) -> bool:
+	return a.y1 < b.y2 and b.y1 < a.y2
+
+
+def alignment_notes(elements: List[Element], density_dpi: int, screen_w: int) -> List[str]:
+	"""Buttons that look meant to be centred but are a few dp off.
+
+	A button alone on its row and almost centred in its container (the smallest element
+	around it, else the screen) is flagged; one far from the centre is placed on purpose,
+	and one sharing its row with other controls is part of a group.
+	"""
+	if screen_w <= 0:
+		return []
+	scale = _dp_scale(density_dpi)
+	off = []
+	for e in elements:
+		if not e.clickable or e.kind not in ("button", "toggle"):
+			continue
+		around = [c for c in elements if c.contains(e) and (c.x1 < e.x1 or c.x2 > e.x2)]
+		box = min(around, key=lambda c: (c.x2 - c.x1) * (c.y2 - c.y1), default=None)
+		x1, x2 = (box.x1, box.x2) if box else (0, screen_w)
+		if e.x1 <= x1 + EDGE_PX or e.x2 >= x2 - EDGE_PX:
+			continue  # touches the side: aligned to it, not centred
+		if any(o is not e and o.clickable and not o.contains(e) and not e.contains(o) and _overlaps_rows(o, e)
+			and x1 <= o.x1 and o.x2 <= x2 for o in elements):
+			continue  # shares its row with another control
+		shift = (e.cx - (x1 + x2) / 2) * scale
+		if OFF_CENTRE_MIN_DP < abs(shift) <= OFF_CENTRE_MAX_DP:
+			where = "the screen" if box is None else f"[{box.index}]"
+			off.append(f"[{e.index}] {round(abs(shift))}dp {'right' if shift > 0 else 'left'} of the centre of {where}")
+	if not off:
+		return []
+	return [f"{len(off)} button(s) almost but not quite centred: " + ", ".join(off[:6])]
+
+
+class ButtonSizes:
+	"""Remembers each named button's size per screen, to flag the same button drawn at different sizes.
+
+	"The same button" is the same label (or the same id when it has no label). Rows inside a
+	list are skipped: their size follows their content. Each button is flagged once a run.
+	"""
+
+	def __init__(self) -> None:
+		self._seen: Dict[str, Tuple[str, int, int, int]] = {}  # key -> (screen, step, w_dp, h_dp)
+		self._flagged: Set[str] = set()
+
+	@staticmethod
+	def _key(e: Element) -> str:
+		return f"name:{e.name.lower()}" if e.name else (f"id:{e.resource_id}" if e.resource_id else "")
+
+	def check(self, elements: List[Element], screen_id: str, step: int, density_dpi: int,
+			  screen_w: int = 0, screen_h: int = 0) -> List[str]:
+		scale = _dp_scale(density_dpi)
+		lists = [l for l in elements if l.kind == "list"]
+		notes = []
+		for e in elements:
+			key = self._key(e)
+			if not key or e.kind != "button" or any(l.contains(e) for l in lists):
+				continue
+			if screen_w and screen_h and any(_cut_axes(e, [], screen_w, screen_h)):
+				continue  # cut by the screen edge: its size is not its real size
+			w, h = round((e.x2 - e.x1) * scale), round((e.y2 - e.y1) * scale)
+			first = self._seen.get(key)
+			if first is None:
+				self._seen[key] = (screen_id, step, w, h)
+				continue
+			fs, fstep, fw, fh = first
+			if fs == screen_id or key in self._flagged:
+				continue
+			if any(abs(a - b) > SIZE_DIFF_DP and abs(a - b) > SIZE_DIFF_RATIO * max(a, b) for a, b in ((w, fw), (h, fh))):
+				self._flagged.add(key)
+				label = f'"{e.name}"' if e.name else f"id={e.resource_id}"
+				notes.append(f"[{e.index}] {label} is {w}x{h}dp here but {fw}x{fh}dp on {fs} (step {fstep})")
+		if not notes:
+			return []
+		return [f"{len(notes)} button(s) drawn at a different size than on an earlier screen: " + "; ".join(notes[:4])]
 
 
 def signature(elements: List[Element]) -> Set[str]:
