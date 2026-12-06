@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { T, ThemePref, alpha, getThemePref, setThemePref } from "../../app/theme";
+import ApiKeysSection from "./ApiKeysSection";
 
 /** Each choice is drawn with that theme's own colours, so it previews itself. */
 const THEMES: {
@@ -99,6 +100,8 @@ export default function SettingsPanel() {
                     })}
                 </div>
             </section>
+
+            <ApiKeysSection />
         </div>
     );
 }

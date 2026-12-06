@@ -56,8 +56,11 @@ class _Provider:
 	text_model: str = ""
 
 
-def _gemini_provider() -> Optional[_Provider]:
-	key = _env_first("GEMINI_API_KEY", "GOOGLE_API_KEY")
+# Each factory reads its key from the environment, unless one is given (the
+# Settings screen's "Test key" passes the key the user typed).
+
+def _gemini_provider(key: Optional[str] = None) -> Optional[_Provider]:
+	key = key or _env_first("GEMINI_API_KEY", "GOOGLE_API_KEY")
 	if not key:
 		return None
 	return _Provider(
@@ -69,8 +72,8 @@ def _gemini_provider() -> Optional[_Provider]:
 	)
 
 
-def _groq_provider() -> Optional[_Provider]:
-	key = _env_first("GROQ_API_KEY")
+def _groq_provider(key: Optional[str] = None) -> Optional[_Provider]:
+	key = key or _env_first("GROQ_API_KEY")
 	if not key:
 		return None
 	return _Provider(
@@ -81,12 +84,12 @@ def _groq_provider() -> Optional[_Provider]:
 	)
 
 
-def _openai_provider() -> Optional[_Provider]:
+def _openai_provider(key: Optional[str] = None, base_url: Optional[str] = None) -> Optional[_Provider]:
 	"""OpenAI, OpenRouter or any OpenAI-compatible URL."""
-	api_key = _env_first("OPENAI_API_KEY", "OPENROUTER_API_KEY")
+	api_key = key or _env_first("OPENAI_API_KEY", "OPENROUTER_API_KEY")
 	if not api_key:
 		return None
-	base_url = _env_first("OPENAI_BASE_URL", "OPENROUTER_BASE_URL")
+	base_url = base_url or _env_first("OPENAI_BASE_URL", "OPENROUTER_BASE_URL")
 	# A sk-or-v1 key with no base URL is an OpenRouter key.
 	if not base_url and api_key.startswith("sk-or-v1-"):
 		base_url = "https://openrouter.ai/api/v1"
@@ -113,6 +116,25 @@ _PROVIDER_FACTORIES: Dict[str, Callable[[], Optional[_Provider]]] = {
 	"groq": _groq_provider,
 	"openai": _openai_provider,
 }
+
+PROVIDER_NAMES = tuple(_PROVIDER_FACTORIES)
+
+
+def provider_with_key(name: str, key: str, base_url: Optional[str] = None) -> _Provider:
+	"""The provider `name` with the given key instead of the one in the environment.
+
+	The model is the one the agent would use. `base_url` applies to "openai" only
+	(OpenRouter or any OpenAI-compatible server).
+	"""
+	if name == "openai":
+		provider = _openai_provider(key, base_url)
+	elif name in _PROVIDER_FACTORIES:
+		provider = _PROVIDER_FACTORIES[name](key)
+	else:
+		raise ValueError(f"unknown provider {name!r}")
+	if provider is None:
+		raise ValueError("empty key")
+	return provider
 
 
 def _build_providers(env_var: str = "TEZZY_AGENT_PROVIDERS", default_order: str = "gemini,groq,openai") -> List[_Provider]:

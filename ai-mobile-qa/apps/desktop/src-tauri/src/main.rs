@@ -20,6 +20,7 @@ fn main() {
 			commands::recording::recording_stop,
 			commands::recording::recording_status,
 			commands::requirements::extract_requirements,
+			commands::keys::test_api_key,
 			commands::scrcpy::start_scrcpy_preview,
 			commands::scrcpy::stop_scrcpy_preview,
 			commands::scrcpy::get_scrcpy_preview_status,

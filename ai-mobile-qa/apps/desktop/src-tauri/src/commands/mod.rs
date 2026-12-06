@@ -8,6 +8,7 @@ pub mod appium;
 pub mod devices;
 pub mod display;
 pub mod explorer;
+pub mod keys;
 pub mod mirror;
 pub mod requirements;
 pub mod runs;

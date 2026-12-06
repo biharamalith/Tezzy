@@ -306,6 +306,25 @@ export type RequirementsExtract = {
     model: string;
 };
 
+export type KeyProvider = "gemini" | "groq" | "openai";
+
+export type KeyTestResult = {
+    ok: boolean;
+    provider: KeyProvider;
+    /** The model the agent would use with this key. */
+    model: string;
+    /** "" when ok; else auth, quota, no_credit, rate_limit, model_not_found, network, ... */
+    code: string;
+    title: string;
+    advice: string;
+    latency_ms: number;
+};
+
+/** One tiny model call with a key typed in Settings. The key is not stored. */
+export async function invokeTestApiKey(provider: KeyProvider, apiKey: string, baseUrl?: string): Promise<KeyTestResult> {
+    return invoke<KeyTestResult>("test_api_key", { provider, apiKey, baseUrl: baseUrl || null });
+}
+
 /** Reads an SRS (PDF, Word, Markdown or text) and returns its requirements. */
 export async function invokeExtractRequirements(path: string, appName?: string): Promise<RequirementsExtract> {
     return invoke<RequirementsExtract>("extract_requirements", { path, appName });
