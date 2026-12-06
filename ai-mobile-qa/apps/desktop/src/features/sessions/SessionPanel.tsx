@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import {
-    invokeStartAppium,
     invokeStopAppium,
     invokeGetAppiumStatus,
     invokeCreateSession,
@@ -201,21 +200,9 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                 )}
 
                 {!appiumRunning ? (
-                    <button
-                        onClick={() => run(invokeStartAppium)}
-                        disabled={loading || appiumStatus === "starting"}
-                        style={{
-                            width: "100%", border: "none", borderRadius: "9px",
-                            padding: "10px 0", fontWeight: 700, fontSize: "12px",
-                            cursor: loading ? "not-allowed" : "pointer", letterSpacing: "0.3px",
-                            background: appiumStatus === "starting" ? alpha(T.warn, 0.12) : `linear-gradient(135deg, ${accent}, ${T.accentStrong})`,
-                            color: appiumStatus === "starting" ? T.warn : T.onAccent,
-                            opacity: loading ? 0.6 : 1,
-                            boxShadow: appiumStatus !== "starting" && !loading ? `0 3px 12px ${alpha(T.accent, 0.25)}` : "none",
-                        }}
-                    >
-                        {appiumStatus === "starting" ? "Starting..." : "▶︎  Start Server"}
-                    </button>
+                    <div style={{ fontSize: "11px", color: T.dim, lineHeight: 1.6 }}>
+                        {appiumStatus === "starting" ? "Starting..." : "Not running. Connect Device starts it."}
+                    </div>
                 ) : (
                     <button
                         onClick={() => run(invokeStopAppium)}
@@ -257,15 +244,15 @@ export default function SessionPanel({ prefillTap, onPrefillConsumed }: Props) {
                 {sessionStatus !== "active" ? (
                     <button
                         onClick={() => { setSessionError(null); run(invokeCreateSession); }}
-                        disabled={loading || !appiumRunning || sessionStatus === "creating"}
+                        disabled={loading || sessionStatus === "creating"}
                         style={{
-                            width: "100%", borderRadius: "9px", padding: "10px 0",
+                            width: "100%", border: "none", borderRadius: "9px", padding: "10px 0",
                             fontWeight: 700, fontSize: "12px", letterSpacing: "0.3px",
-                            border: `1px solid ${appiumRunning ? T.border : T.card}`,
-                            background: appiumRunning ? T.card : "transparent",
-                            color: appiumRunning ? T.text2 : T.borderStrong,
-                            cursor: (appiumRunning && sessionStatus !== "creating") ? "pointer" : "not-allowed",
+                            background: sessionStatus === "creating" ? alpha(T.warn, 0.12) : `linear-gradient(135deg, ${accent}, ${T.accentStrong})`,
+                            color: sessionStatus === "creating" ? T.warn : T.onAccent,
+                            cursor: (loading || sessionStatus === "creating") ? "not-allowed" : "pointer",
                             opacity: loading ? 0.6 : 1,
+                            boxShadow: sessionStatus !== "creating" && !loading ? `0 3px 12px ${alpha(T.accent, 0.25)}` : "none",
                         }}
                     >
                         {sessionStatus === "creating" ? "⏳  Connecting..." : sessionError ? "↺  Retry" : "⚡  Connect Device"}

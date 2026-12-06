@@ -10,7 +10,6 @@ use crate::core::events::{emit_log, LogLevel};
 #[derive(Debug)]
 struct AiEngineServerHandle {
 	child: Child,
-	port: u16,
 }
 
 static AI_ENGINE_SERVER: OnceLock<Mutex<Option<AiEngineServerHandle>>> = OnceLock::new();
@@ -149,7 +148,7 @@ async fn spawn_ai_engine(app: &AppHandle, port: u16) -> Result<(), String> {
 	let pid = child.id();
 	{
 		let mut guard = server_store().lock().unwrap();
-		*guard = Some(AiEngineServerHandle { child, port });
+		*guard = Some(AiEngineServerHandle { child });
 	}
 
 	emit_log(app, LogLevel::Info, format!("[ai-engine] PID {} - waiting for /v1/health...", pid)).ok();

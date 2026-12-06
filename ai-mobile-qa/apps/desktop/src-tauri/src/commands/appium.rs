@@ -6,7 +6,7 @@ use crate::core::events::{emit_log, emit_screenshot_taken, emit_session_state, L
 use crate::core::storage::{get_active_device, get_active_session, set_active_session, ActiveSession};
 use crate::drivers::appium_client;
 use crate::drivers::appium_server::{
-	ensure_appium_installed, get_appium_server_status, start_appium_server, stop_appium_server,
+	ensure_appium_installed, ensure_appium_running, get_appium_server_status, start_appium_server, stop_appium_server,
 	AppiumInstallInfo, AppiumServerStatus,
 };
 
@@ -122,6 +122,13 @@ pub async fn create_appium_session(
 			return Err(msg);
 		}
 	};
+
+	// Connect Device starts the Appium server itself when it is not running.
+	if let Err(e) = ensure_appium_running(&app).await {
+		let msg = format!("Could not start the Appium server: {}", e);
+		emit_session_state(&app, "error", None, None, Some(msg.clone())).ok();
+		return Err(msg);
+	}
 
 	let session_response = match appium_client::create_session(&app, &serial, package_name, None).await {
 		Ok(r) => r,

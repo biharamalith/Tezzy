@@ -13,7 +13,7 @@ const ADB_DUMP_RETRY_DELAY_MS: u64 = 400;
 const OVERALL_DUMP_TIMEOUT_SECS: u64 = 25;
 
 pub(crate) async fn adb_timeout(args: &[&str], timeout: Duration) -> Result<std::process::Output, String> {
-    let mut child = TokioCommand::new("adb")
+    let child = TokioCommand::new("adb")
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
